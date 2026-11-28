@@ -111,6 +111,8 @@ uv run poe bundle-data                                   # dist/api-data.tar.gz,
 uv run poe bundle-data --upload filings-research-copilot-data   # once the bucket exists
 ```
 
+The bucket keeps every bundle, however old: each deploy and each weekly evaluation fetch the one `infra/data-bundle.json` names. Once a deploy with a new bundle has passed, delete the old object by hand.
+
 The archive is deterministic: the same data gives the same SHA-256, and so the same object name (`api-data-<hash>.tar.gz`). `infra/data-bundle.json` records the bundle the images are built from; commit it with the change that needs it. The deploy workflow downloads that object and checks its hash. It then builds the `api` and `mcp` images with `--build-context data=<the extracted bundle>`. Without that context, as in CI's checks and Docker Compose, the images hold no data.
 
 ## 4. Apply the environment
@@ -188,7 +190,7 @@ The doc agent's collection is copied from the local Qdrant to the free cluster. 
 uv run poe copy-collection --snapshot-to filings-research-copilot-backups
 ```
 
-The copy recreates the collection with the local one's vector settings and payload indexes, then upserts every point in batches. A copy that already holds every point is left alone; an interrupted one finishes on the next run. With `--snapshot-to`, it then takes a snapshot of the copy on the cluster, keeps it in the backups bucket under `qdrant/`, and deletes it from the cluster's small disk.
+The copy recreates the collection with the local one's vector settings and payload indexes, then upserts every point in batches. A copy that already holds every point is left alone; an interrupted one finishes on the next run. With `--snapshot-to`, it then takes a snapshot of the copy on the cluster, keeps it in the backups bucket under `qdrant/`, and deletes it from the cluster's small disk. The backups bucket has no age rule, since its newest snapshot and dump may be the only copies; delete superseded ones by hand.
 
 The free cluster is suspended after a week without use and deleted after four. The scheduler's weekly call to the API's readiness check reads the collection, which keeps the cluster in use. **If the cluster was suspended,** resume it in Qdrant Cloud's console. **If it was deleted:**
 
