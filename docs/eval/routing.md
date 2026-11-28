@@ -2,6 +2,8 @@
 
 Phase 5, step 5.2. Routing set dev, 138 questions; then the held-out test split, 60 questions, opened once at Phase 5's milestone with the routers frozen.
 
+The LLM router here runs its first prompt, r1. The prompt deployed now, r2, has been run on dev only: 138 of 138 in [its own run](../../eval/results/routing/llm-r2-gpt-oss-120b-cerebras/dev/summary.md), and 136 to 138 in [the nightly runs](nightly.md#the-first-nights).
+
 ## Question
 
 Every question passes through the router before anything else, so its accuracy caps the copilot's, and its latency and cost are paid on every question, small talk included. Which router should choose among the six routes: one that compares the question with labelled examples by embedding similarity, one that asks a model, or a cascade of the two? And what does each cost?

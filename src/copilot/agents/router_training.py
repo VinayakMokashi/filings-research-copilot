@@ -6,9 +6,10 @@ companies, the measures and the style, with about a third of each batch close to
 route's border. Each batch also asks for one kind of question the route's definition names
 (`KINDS`), in turn, so every kind is covered: the first set asked for routes alone, and
 its decline questions were almost all requests for investment advice, none harmful or
-trying to override the instructions. The LLM router labels each one as the teacher: it routes every
-routing-set dev question correctly (ADR-0017), and a classifier trained on its labels
-learns to route the way it does.
+trying to override the instructions. The LLM router labels each one as the teacher: with its
+first prompt, r1, whose labels the published classifier learned, it routed every routing-set
+dev question correctly (ADR-0017), and a classifier trained on its labels learns to route
+the way it does.
 
 Two filters keep the set clean. Near-duplicates among the written questions are dropped,
 and so is any question that comes within `LEAK_LIMIT` of a routing-set question by

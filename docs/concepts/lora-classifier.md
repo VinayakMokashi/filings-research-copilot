@@ -8,7 +8,7 @@
 
 **A classifier router** maps a question straight to one of the six routes with a small encoder model and a classification head: one forward pass, no generation. **LoRA** (low-rank adaptation; Hu et al., 2021) is how the encoder is fine-tuned cheaply. Instead of updating a weight matrix W, training learns a low-rank update BA beside it, with B and A thin matrices of rank r, so the layer computes Wx + (alpha / r)·BAx. Only A, B and the head are trained, a few percent of the parameters. After training, BA is added into W once ("merging"), so the deployed model is an ordinary encoder with no adapter code and no extra cost.
 
-**Distillation** (Hinton et al., 2015) supplies the labels: a strong model, the teacher, labels plenty of examples, and a small model, the student, learns to copy its decisions. Here the teacher is the LLM router, which routes every routing-set dev question correctly ([ADR-0017](../decisions/0017-routing.md)).
+**Distillation** (Hinton et al., 2015) supplies the labels: a strong model, the teacher, labels plenty of examples, and a small model, the student, learns to copy its decisions. Here the teacher is the LLM router with its first prompt, r1, which routed every routing-set dev question correctly ([ADR-0017](../decisions/0017-routing.md)).
 
 ## Why we need it here
 
