@@ -15,6 +15,35 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-11-29 · Maintenance · The buckets' age rules, the router's prompt named, and LiteLLM 1.110.2
+- **Goal:** three fixes the owner approved on 29 November:
+  - the data bucket's age rule, before it deletes the only data bundle;
+  - the router's first prompt named wherever its held-out result is quoted;
+  - Dependabot's #148.
+- **Done:**
+  - **The buckets (#150, no deploy):**
+    - The data bucket's 90-day rule would have deleted the only data bundle, uploaded on 2 November, around 31 January 2027. After that every deploy would fail, and the weekly evaluation too once its Actions cache lapsed.
+    - The backups bucket's 180-day rule would have deleted the only Qdrant snapshot and facts dump around 1 May 2027.
+    - Both rules are gone, and superseded copies are now deleted by hand ([deploy runbook](runbooks/deploy.md)). `TODO.md`'s item is ticked.
+  - **The router's prompt (#151):** the held-out 60 of 60 and the dev 138 of 138 belong to prompt r1; the deployed r2 has been run on dev only.
+    - The UI's results page names r1 and adds r2's dev run.
+    - [The LoRA router report](eval/lora-router.md), [the LoRA guide](concepts/lora-classifier.md), [ADR-0025](decisions/0025-classifier-router.md), [the model card](models/router-card.md) and the training module's docstring name r1.
+    - [The routing report](eval/routing.md) opens with a note on both prompts.
+    - The project page's results paragraph names the first prompt, and its date moves to 29 November.
+    - The card on Hugging Face was updated to match, card only.
+  - **Dependabot's #148, in the same deploy:** LangGraph 1.2.24 and LiteLLM 1.110.2, cherry-picked with its authorship. Dependabot closed #148 itself.
+- **Commands:**
+  - `terraform plan` and `apply` in `infra/terraform/bootstrap` and `infra/terraform/envs/prod`, from a clean worktree of `main`;
+  - `git cherry-pick` of #148's commit, then `uvx uv@0.13.10 sync --locked`;
+  - `uv run poe check`: ruff, format and mypy clean; 821 passed, 7 deselected.
+- **Results:**
+  - **Terraform:** each root's plan held one change, the bucket's lifecycle rule, and neither bucket has one now.
+  - **The deploy:** it rolled out at 21:13 UTC on 28 November (02:43 IST on the 29th), and the live check passed on commit `610dda8`.
+  - **A live question** went through the whole graph on the new LiteLLM: nine model calls across the three roles on Groq, none failing, no paid fallback.
+- **Problems and fixes:** the first live question was answered from the answer cache, since it repeated one from 27 November word for word, so a reworded question tested the new router.
+- **Decisions:** the two buckets keep their objects with no age rule. About 260 MB costs well under a cent a month, and each copy may be the only one a deploy or a restore can read.
+- **Next:** the whole-project review.
+
 ### 2026-11-28 · Maintenance · Docs accuracy pass
 - **Goal:** make every figure in the README, `docs/WRITEUP.md`, `docs/PLAN.md` and the project page match a logged result.
 - **Done:**
