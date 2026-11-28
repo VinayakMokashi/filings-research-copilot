@@ -99,7 +99,7 @@ The top probability is a usable confidence: the copilot can send the questions t
 
 ## Limits
 
-- **Its teacher's routing, not a person's.** The labels come from an LLM router, which routes every evaluation dev and test question correctly but was not checked on the training questions themselves. The training questions are an LLM's idea of what users ask; none was read by a person.
+- **Its teacher's routing, not a person's.** The labels come from an LLM router with its first prompt (r1), which routed every evaluation dev and test question correctly but was not checked on the training questions themselves. The training questions are an LLM's idea of what users ask; none was read by a person.
 - **One assistant's routes.** The routes, the companies (about 40 large US companies) and the measures (28 annual figures in the assistant's database) are this project's. The model knows nothing of other databases or assistants.
 - **Short English questions.** Trained on single questions of up to 96 tokens.
 - **The routing set is small:** 138 dev and 60 test questions, so its intervals are wide.

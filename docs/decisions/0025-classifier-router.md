@@ -6,7 +6,7 @@
 
 ## Context
 
-Every question passes through the router. The LLM router on gpt-oss-120b routes all 198 routing-set questions correctly, for about half a second, $0.0002 and some provider quota a question ([ADR-0017](0017-routing.md)). When its call fails, the semantic router decides instead: free and fast on the CPU, but right on only 0.74 of the dev questions and 0.80 of the test questions, because generic embeddings measure what a question is about rather than what it asks.
+Every question passes through the router. The LLM router on gpt-oss-120b, with its prompt of the time (r1), routes all 198 routing-set questions correctly, for about half a second, $0.0002 and some provider quota a question ([ADR-0017](0017-routing.md)). When its call fails, the semantic router decides instead: free and fast on the CPU, but right on only 0.74 of the dev questions and 0.80 of the test questions, because generic embeddings measure what a question is about rather than what it asks.
 
 Step 7.2 tests whether a small encoder, fine-tuned on questions the LLM router labelled, can take either role: the router itself, the first stage of a cascade, or the fallback.
 
