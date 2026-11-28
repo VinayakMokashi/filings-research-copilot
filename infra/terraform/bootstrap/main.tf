@@ -91,21 +91,14 @@ resource "google_storage_bucket" "tfstate" {
 
 # The data bundle the API image is built with (facts.db, the corpus filings' pages, the
 # embedding models; ADR-0031), named by its checksum. CI reads it; nothing else does.
+# No age rule: every deploy and the weekly evaluation fetch the bundle that
+# infra/data-bundle.json names, however old it is. Delete a superseded bundle by hand.
 resource "google_storage_bucket" "data" {
   name                        = "${var.project_id}-data"
   location                    = upper(var.region)
   storage_class               = "STANDARD"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-
-  lifecycle_rule {
-    condition {
-      age = 90
-    }
-    action {
-      type = "Delete"
-    }
-  }
 
   depends_on = [google_project_service.this]
 }

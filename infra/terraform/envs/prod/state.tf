@@ -49,20 +49,13 @@ resource "google_storage_bucket" "filings" {
   public_access_prevention    = "enforced"
 }
 
-# Qdrant collection snapshots and database dumps; old copies go after six months.
+# Qdrant collection snapshots and database dumps: the copies a restore reads
+# (docs/runbooks/deploy.md). No age rule, since the newest copy may be the only one;
+# delete superseded copies by hand.
 resource "google_storage_bucket" "backups" {
   name                        = "${var.project_id}-backups"
   location                    = upper(var.region)
   storage_class               = "STANDARD"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-
-  lifecycle_rule {
-    condition {
-      age = 180
-    }
-    action {
-      type = "Delete"
-    }
-  }
 }
