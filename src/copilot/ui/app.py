@@ -79,7 +79,18 @@ HEADLINES = (
         "correctness/copilot-v2--qwen-3.8-27b-p2/dev",
         "correct",
     ),
-    ("Routing", "LLM router, held-out test split", "routing/llm-gpt-oss-120b/test", "accuracy"),
+    (
+        "Routing",
+        "LLM router, first prompt (r1), held-out test split",
+        "routing/llm-gpt-oss-120b/test",
+        "accuracy",
+    ),
+    (
+        "Routing",
+        "LLM router, deployed prompt (r2), dev; not run on test",
+        "routing/llm-r2-gpt-oss-120b-cerebras/dev",
+        "accuracy",
+    ),
     (
         "Routing",
         "Semantic fallback, held-out test split",
