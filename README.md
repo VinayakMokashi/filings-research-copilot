@@ -33,7 +33,7 @@ Every rate comes with a 95% bootstrap interval, or an exact binomial one where e
 | Answer correctness, dev | 0.65 (0.56 to 0.74); the doc agent alone 0.65 (0.55 to 0.74) | FinanceBench dev: 100, from 20 companies | [Copilot v2](docs/eval/copilot-v2.md) |
 | Figure questions, answered by SQL | 32 of 33 (exact 0.84 to 1.00); reading pages, 29 | FinanceBench dev's metrics questions | [Data agent](docs/eval/data-agent-financebench.md) |
 | Faithfulness: every sentence supported by the pages it cites | 0.82 (0.71 to 0.91); the doc agent alone 0.49 (0.36 to 0.62) | The 55 dev answers from the doc and hybrid routes | [Copilot v2](docs/eval/copilot-v2.md#faithfulness) |
-| SQL execution accuracy | 14 of 14 held out (exact 0.77 to 1.00); 28 of 28 dev | The project's SQL set | [Test run](eval/results/sql/sql-agent-v2/test/summary.md), [guide](docs/concepts/value-linking.md) |
+| SQL execution accuracy | 14 of 14 held out (exact 0.77 to 1.00); 28 of 28 dev (27 or 28 in the weekly runs) | The project's SQL set | [Test run](eval/results/sql/sql-agent-v2/test/summary.md), [guide](docs/concepts/value-linking.md) |
 | Routing accuracy | 60 of 60 held out (exact 0.94 to 1.00) and 138 of 138 dev with router prompt r1; the deployed prompt r2 has been run on dev only: 138 of 138 in its own run, 136 to 138 in the nightly runs | The project's routing set | [Routing](docs/eval/routing.md#the-test-split), [r2 run](eval/results/routing/llm-r2-gpt-oss-120b-cerebras/dev/summary.md), [nightly runs](docs/eval/nightly.md#the-first-nights) |
 | Retrieval recall@10 | 0.72 (0.63 to 0.81) | FinanceBench dev | [Run](eval/results/retrieval/page_bge-small-dense-rw-multi-hyde-decompose-understood/dev/summary.md), [ADR-0012](docs/decisions/0012-query-understanding-and-rewriting.md) |
 | Live answer time | 14.6 s on average | The daily canary's 20 questions to the live API, each at its latest answer of 20 to 22 November (all on 21 and 22 November) | [Drift checks](docs/eval/drift.md) |
@@ -94,7 +94,7 @@ The cloud costs were read from Google Cloud's billing export, 2 to 10 November, 
 
 | | Cost | Report |
 |---|---|---|
-| An idle month | About $2.10 once the trial's credit ends, $2.07 of it the stopped database's storage | [Deployment](docs/eval/deployment.md#costs) |
+| An idle month | About $2.10 before credits (the credit ends 22 December 2026), $2.07 of it the stopped database's storage | [Deployment](docs/eval/deployment.md#costs) |
 | A demo hour | About $0.015: the database's hour plus its ten-minute start; the model calls on Groq's free tier | [Deployment](docs/eval/deployment.md#a-demo-hour) |
 | An answer on the paid fallback | About $0.005, within a cap of $0.50 a day | [Copilot v2](docs/eval/copilot-v2.md#cost), [run summary](eval/results/copilot/copilot-v2/dev/summary.md) (`cost_usd`) |
 | The weekly evaluation | $0.756 for the first complete full run (22 November), within a cap of $1.20 | [Nightly evaluation](docs/eval/nightly.md), [`nightly/runs/2026-11-22-full.json`](https://github.com/VinayakMokashi/filings-research-copilot/blob/eval-history/nightly/runs/2026-11-22-full.json) (`spent_usd`) |
