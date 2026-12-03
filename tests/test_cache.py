@@ -32,6 +32,29 @@ def test_only_answers_are_reusable() -> None:
     assert not reusable(REPLY | {"error": "the run failed"})
 
 
+CHECKED = {"checked": True, "faithful": True, "revisions": 0}
+FILINGS = {"text": "Acme spent $420 million [1].", "answered": True, "route": "doc"}
+SECTION = {"heading": "Results", "answered": True, "error": None}
+
+
+def test_an_answer_with_a_part_missing_is_not_reusable() -> None:
+    brief = {"text": "# Acme in 2022", "answered": True, "route": "brief"}
+    failed = SECTION | {"heading": "Risks", "answered": False, "error": "RateLimitError"}
+    data = {"text": "Acme's revenue rose 8% in fiscal 2022.", "answered": True, "route": "data"}
+
+    assert reusable(FILINGS | {"validation": CHECKED})
+    assert not reusable(FILINGS | {"validation": {"checked": False}})  # the check failed
+    assert not reusable(FILINGS | {"validation": {"checked": False, "error": "quota"}})
+    assert not reusable(FILINGS | {"route": "hybrid", "validation": {"checked": False}})
+    handed_on = FILINGS | {"route": "data", "handoff": {"from": "data"}}
+    assert not reusable(handed_on | {"validation": {"checked": False}})
+    assert reusable(brief | {"brief": {"sections": [SECTION]}})
+    assert not reusable(brief | {"brief": {"sections": [SECTION, failed]}})
+    assert reusable(data | {"validation": {"checked": False}})  # data answers aren't checked
+    assert not reusable(data | {"text": "Here are the results (3 rows)."})
+    assert reusable({"text": "Hello!", "answered": True, "route": "smalltalk"})
+
+
 def test_a_stored_answer_expires() -> None:
     cache = MemoryCache(timedelta(days=7))
     cache.put("What was 3M's capex?", REPLY, NOW)
