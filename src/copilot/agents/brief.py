@@ -200,15 +200,18 @@ class Section:
         return self.answer.answerable and bool(self.answer.text.strip())
 
 
-_CITATION = re.compile(r"\[(\d+)\]")
+# A citation as the answers write it: [2], or a list such as [1, 2] (as `citations` reads it).
+_CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
 
 def renumber(text: str, numbers: dict[int, int]) -> str:
-    """`text` with each citation [n] given its number in `numbers`; others are left out."""
+    """`text` with each citation given its number in `numbers`, a list such as [1, 2] as one
+    bracket a number ([4][5]); numbers not in `numbers` are left out."""
 
     def swap(match: re.Match[str]) -> str:
-        number = numbers.get(int(match.group(1)))
-        return f"[{number}]" if number is not None else ""
+        found = [numbers.get(int(part)) for part in match.group(1).split(",")]
+        known = dict.fromkeys(number for number in found if number is not None)
+        return "".join(f"[{number}]" for number in known)
 
     return re.sub(r"\s+([.,;])", r"\1", _CITATION.sub(swap, text)).strip()
 
