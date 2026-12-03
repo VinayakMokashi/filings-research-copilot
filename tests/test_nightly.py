@@ -13,6 +13,7 @@ from copilot.eval.nightly import (
     choose_slice,
     compare,
     copilot_rows,
+    failure,
     history_line,
     run_steps,
     set_rows,
@@ -327,6 +328,63 @@ def test_the_night_stops_waiting_once_its_waiting_is_spent(tmp_path: Path) -> No
     assert (routing["reruns"], routing["failed"]) == (0, True)
     assert routing["error"] == "a model call kept failing"
     assert "q7" not in json.dumps([answers, routing])
+
+
+def test_a_failed_step_is_explained_by_its_last_attempt(tmp_path: Path) -> None:
+    quota_then_outage = (
+        "import pathlib\n"
+        "mark = pathlib.Path('stopped-once')\n"
+        "if mark.exists():\n"
+        "    print('Stopped at q9: the strong model call failed: 503. Run again later.')\n"
+        "else:\n"
+        "    mark.touch()\n"
+        '    print("Stopped at q4: a model\'s quota is used up. Run again later.")\n'
+        f"raise SystemExit({RETRY_LATER})\n"
+    )
+    night = [Step("answers", 0.5, script(tmp_path, "answers", quota_then_outage), ())]
+
+    (answers,) = run_steps(
+        night,
+        0.40,
+        tmp_path / "ledger.jsonl",
+        tmp_path / "logs",
+        tmp_path,
+        wait_s=1200,
+        pause_s=600,
+        sleep=lambda _: None,
+        clock=lambda: 0.0,
+    )
+
+    assert (answers["reruns"], answers["failed"]) == (2, True)
+    assert answers["error"] == "a model call kept failing"  # not the first attempt's quota
+
+
+def test_a_failure_names_the_last_tracebacks_exception_whatever_its_name(tmp_path: Path) -> None:
+    log = tmp_path / "answers.log"
+    log.write_text(
+        "Traceback (most recent call last):\n"
+        '  File "answer.py", line 3, in <module>\n'
+        "ConnectionError: a retried call, printed and handled\n"
+        "100 questions, 40 already answered, 60 to go\n"
+        "Traceback (most recent call last):\n"
+        '  File "answer.py", line 9, in <module>\n'
+        "    search(question)\n"
+        "qdrant_client.http.exceptions.UnexpectedResponse: Unexpected Response: 503\n"
+        "Raw response content:\n"
+        "b'upstream connect error'\n",
+        encoding="utf-8",
+    )
+    crash = (
+        "Traceback (most recent call last):\n"
+        '  File "sql.py", line 5, in <module>\n'
+        "decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]\n"
+    )
+
+    assert failure(log) == "qdrant_client.http.exceptions.UnexpectedResponse"
+    log.write_text(crash, encoding="utf-8")
+    assert failure(log) == "decimal.InvalidOperation"
+    log.write_text("28 questions, 0 already answered\n", encoding="utf-8")
+    assert failure(log) == "no exception in the log"
 
 
 def test_a_reruns_own_time_counts_as_waiting_too(tmp_path: Path) -> None:
