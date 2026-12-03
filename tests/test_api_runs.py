@@ -16,6 +16,7 @@ import anyio
 import httpx
 import pytest
 import uvicorn
+from fastapi.testclient import TestClient
 
 from copilot.api import app as api
 from copilot.api.quotas import MemoryQuotas
@@ -225,6 +226,27 @@ def test_a_question_that_never_gets_its_turn_costs_no_quota(
     assert again[-2:] == ["response", "done"]  # the busy reply left its question
     assert left[-2:] == ["response", "done"]  # and so did leaving before the turn came
     assert sum(quotas.counts.values()) == 3  # one question each, the total included
+
+
+def test_a_brief_out_of_time_ends_with_a_message_before_cloud_run_would_cut_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copilot = Ticking()  # 10 s of progress before its answer
+    services = make_services(tmp_path, copilot)
+    monkeypatch.setattr(api, "REQUEST_BUDGET_S", 0.8)
+    services.lock.acquire()
+    threading.Timer(0.3, services.lock.release).start()  # another run ends 0.3 s in
+    started = time.monotonic()
+    with TestClient(api.create_app(services)) as client:
+        reply = client.post("/v1/brief", json={"question": "A brief on Acme's 2022."})
+    took = time.monotonic() - started
+
+    events = [line for line in reply.text.splitlines() if line.startswith(("event:", "data:"))]
+    assert events[-4:-2] == ["event: error", f'data: {{"error": "{api.TOO_LONG}"}}']
+    assert events[-2] == "event: done"
+    assert took < 2.0  # the wait counted: 0.3 s of it, then 0.5 s of the run
+    assert soon(lambda: not services.lock.locked(), within=1.0)  # the run stopped too
+    assert copilot.stopped_early.is_set()
 
 
 def test_waiting_for_the_turn_takes_it_once_it_is_free() -> None:

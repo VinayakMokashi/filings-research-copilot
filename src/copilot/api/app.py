@@ -25,7 +25,9 @@ Every response carries an `X-Request-ID`: the caller's, when it sends a valid on
 one. One copilot run happens at a time in a process (see `copilot.api.services`); a
 question that waits more than two minutes for its turn gets a busy error instead. It
 waits without holding a worker thread, and its run happens in a thread of its own that
-stops once the request ends, however it ends (`copilot.api.runs`).
+stops once the request ends, however it ends (`copilot.api.runs`). Cloud Run cuts a
+request at 300 s, so a question or brief still going after `REQUEST_BUDGET_S`, its wait
+included, is stopped and ends with an error that says so.
 
 Guardrails (step 6.2): a question counts against daily quotas, per visitor and in total,
 and one over either gets a 429 with `Retry-After` before any model call
@@ -90,6 +92,11 @@ from copilot.logs import configure_logging
 log = structlog.get_logger(__name__)
 
 BUSY_WAIT_S = 120.0
+REQUEST_BUDGET_S = 280.0  # from arrival to the last event; Cloud Run cuts a request at 300 s
+TOO_LONG = (
+    "This request ran out of time, its wait for a turn included, and was stopped; "
+    "try again shortly."
+)
 GONE = "That answer is no longer held here; ask the question again."
 BRIEF_KEY = "[brief] "  # what a brief's request is stored under in the answer cache
 DOC_NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
@@ -125,7 +132,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
         given = request.headers.get("x-request-id", "")
         request_id = given if _REQUEST_ID.match(given) else uuid.uuid4().hex
         request.state.request_id = request_id
-        started = time.perf_counter()
+        request.state.started = started = time.perf_counter()
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
         log.info(
@@ -367,7 +374,7 @@ async def _run(
         _keep(services, request_id, thread_id, stored, {}, [], canary)
         yield ServerSentEvent(event="done", data=ids)
         return
-    if not await wait_for_turn(services.lock, BUSY_WAIT_S):
+    if not await wait_for_turn(services.lock, min(BUSY_WAIT_S, _time_left(request))):
         await _give_back(services, admitted)
         busy = "The copilot is busy with another question; try again shortly."
         yield ServerSentEvent(event="error", data={"error": busy})
@@ -378,10 +385,15 @@ async def _run(
     admitted.run = run = Run(services.lock, steps)
     run.start()  # its thread holds the lock from here, and releases it when the run stops
     try:
-        async for event in run.events():
+        async for event in run.events(within=_time_left(request)):
             yield event
     finally:
         run.stop()
+    if run.timed_out:
+        log.warning("api.out_of_time", request_id=request_id, thread=thread_id)
+        yield ServerSentEvent(event="error", data={"error": TOO_LONG})
+        yield ServerSentEvent(event="done", data=ids)
+        return
     response = seen.get("response")
     if response:
         exchange = _keep(
@@ -400,6 +412,12 @@ async def _run(
         if reward is not None:
             yield ServerSentEvent(event="event", data=reward)
     yield ServerSentEvent(event="done", data=ids)
+
+
+def _time_left(request: Request) -> float:
+    """Seconds the request may still take, counted from its arrival."""
+    started: float = getattr(request.state, "started", time.perf_counter())
+    return REQUEST_BUDGET_S - (time.perf_counter() - started)
 
 
 def cacheable(body: AskRequest) -> bool:

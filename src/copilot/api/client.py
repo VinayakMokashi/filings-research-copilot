@@ -6,6 +6,11 @@ and readiness (ADR-0020).
 question (a 429 over a quota, a 422 for a malformed one) becomes an `error` event, so a
 caller handles every outcome the same way. `STEPS` names each step of a run for the people
 watching it.
+
+A question's stream gets `TOTAL_TIMEOUT_S` in all, a little more than the API allows a
+request (it stops each one within 280 s, before Cloud Run cuts it at 300 s), and
+`READ_TIMEOUT_S` between two lines: the API sends a keep-alive every 15 s, so a longer
+silence means the connection is lost.
 """
 
 from __future__ import annotations
@@ -21,8 +26,9 @@ from typing import Any
 
 import httpx
 
-ASK_TIMEOUT_S = 300.0  # an answer, a revision and a slow quota retry fit well within it
-BRIEF_TIMEOUT_S = 600.0  # a brief's sections, each an answer of its own
+TOTAL_TIMEOUT_S = 300.0  # a whole answer or brief, its wait for a turn included
+READ_TIMEOUT_S = 60.0  # between two lines of a stream
+TOO_LONG = "The copilot took too long to answer; try again shortly."
 STEPS = {
     "rewrite": "Reading the conversation",
     "understand": "Finding the companies and years",
@@ -170,7 +176,8 @@ class CopilotClient:
         brief: bool = False,
         retry_of: str | None = None,
     ) -> Iterator[Event]:
-        """The answer's events as they arrive; a refused question is one `error` event.
+        """The answer's events as they arrive; a refused question is one `error` event, and
+        so is a stream still open after `TOTAL_TIMEOUT_S`.
 
         `brief=True` asks `/v1/brief` for a research brief on the request instead, and
         `retry_of` (an earlier answer's request id) a second answer to that answer's question.
@@ -181,7 +188,9 @@ class CopilotClient:
         if retry_of:
             body["retry_of"] = retry_of
         headers = {"X-Visitor-ID": self.visitor_id}
-        path, timeout = ("/v1/brief", BRIEF_TIMEOUT_S) if brief else ("/v1/ask", ASK_TIMEOUT_S)
+        path = "/v1/brief" if brief else "/v1/ask"
+        timeout = httpx.Timeout(30.0, read=READ_TIMEOUT_S)
+        deadline = time.monotonic() + TOTAL_TIMEOUT_S
         try:
             with self._http.stream(
                 "POST", path, json=body, headers=headers, timeout=timeout
@@ -190,7 +199,9 @@ class CopilotClient:
                     response.read()
                     yield Event("error", _refusal(response))
                     return
-                yield from parse_sse(response.iter_lines())
+                yield from parse_sse(_until(response.iter_lines(), deadline))
+        except _OutOfTimeError:
+            yield Event("error", {"error": TOO_LONG})
         except httpx.HTTPError as exc:
             yield Event("error", {"error": f"The copilot can't be reached: {type(exc).__name__}."})
 
@@ -247,6 +258,19 @@ class CopilotClient:
         except (httpx.HTTPError, ValueError) as exc:
             return {"ready": False, "checks": {}, "error": type(exc).__name__}
         return checked
+
+
+class _OutOfTimeError(Exception):
+    """A stream was still open at its deadline."""
+
+
+def _until(lines: Iterable[str], deadline: float) -> Iterator[str]:
+    """`lines` until `deadline` (a `time.monotonic()` value) passes. The API's keep-alives
+    are lines too, so the deadline is checked at least every 15 s."""
+    for line in lines:
+        if time.monotonic() > deadline:
+            raise _OutOfTimeError
+        yield line
 
 
 def _refusal(response: httpx.Response) -> dict[str, Any]:
