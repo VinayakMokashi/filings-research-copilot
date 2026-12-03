@@ -24,6 +24,7 @@ from copilot.llm.gateway import (
     api_key_for,
     build_router,
     model_params,
+    paid_settings,
     provider_of,
     role_models,
     token_cost,
@@ -365,6 +366,17 @@ def test_router_without_fallbacks_has_no_chain() -> None:
 
     assert [d["model_name"] for d in router.registry().all()] == ["strong", "fast", "small"]
     assert not router.settings().fallbacks
+
+
+def test_with_the_paid_fallback_on_neither_router_has_a_chain() -> None:
+    # LiteLLM's chain would answer a refused call before the capped fallback could count it.
+    settings = Settings(
+        _env_file=None, llm_fallback_models="cerebras/gpt-oss-120b", llm_paid_daily_usd=0.5
+    )
+
+    for router in (build_router(settings), build_router(paid_settings(settings))):
+        assert [d["model_name"] for d in router.registry().all()] == ["strong", "fast", "small"]
+        assert not router.settings().fallbacks
 
 
 def test_role_models_names_each_role_s_model() -> None:

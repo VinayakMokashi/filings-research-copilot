@@ -9,7 +9,9 @@ gets the usual apology.
 Only quota refusals fall back: a bad request or an outage would spend money to fail again.
 The day's spend is read before each paid call and added to after it, so calls already in
 flight can pass the cap by a fraction of a cent each. If the spend can't be read, nothing
-is spent: an unknown total isn't under the cap.
+is spent: an unknown total isn't under the cap. While this is on, the gateways have no
+LiteLLM fallback chain (`copilot.llm.gateway.fallback_chain`), so every paid reply comes
+through here to be counted.
 
 `SpendingClient` only counts: every call's cost goes into a day's spend, for a caller that
 checks its own cap before it decides to spend, as the answer bandit does once an answer
