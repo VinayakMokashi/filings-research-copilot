@@ -439,12 +439,15 @@ def search_page() -> None:
     st.caption(SEARCH_NOTE)
     query = st.text_input("Search", placeholder="3M PFAS liabilities", key="search_query")
     if query and query != state.get("searched"):
-        state.searched, state.found, state.opened = query, client().search(query), set()
+        state.found, state.opened = client().search(query), set()
+        # Only a search that worked is remembered: after a failure the same words search again
+        state.searched = query if state.found is not None else None
     found = state.get("found")
     if not query:
         return
     if found is None:
         st.warning("Search isn't available right now.")
+        st.button("Try again", key="search-again", icon=":material/refresh:")  # runs the page
         return
     if not found["results"]:
         st.info("Nothing in the filings matched those words.")
