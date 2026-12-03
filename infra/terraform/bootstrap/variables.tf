@@ -19,7 +19,7 @@ variable "billing_account" {
 variable "monthly_budget_usd" {
   description = "Monthly budget for the project, measured before credits so the trial credit can't hide spending."
   type        = number
-  default     = 15
+  default     = 10
 }
 
 variable "github_repository_id" {
