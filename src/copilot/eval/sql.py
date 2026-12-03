@@ -185,13 +185,20 @@ def load_questions(
 
 
 def normalise(value: Any) -> Any:
-    """Numbers (and numeric strings) at two decimal places, rounded half up; text trimmed."""
+    """Numbers (and numeric strings) at two decimal places, rounded half up; text trimmed.
+
+    A number too long to round in Decimal's 28 digits, 1e26 or more, is kept as it is: a
+    float that large is a whole number, so two decimal places change nothing."""
     if value is None:
         return None
     if isinstance(value, bool):
         value = float(value)
     if isinstance(value, int | float):
-        return _round2(Decimal(repr(float(value))))
+        number = float(value)
+        try:
+            return _round2(Decimal(repr(number)))
+        except ArithmeticError:
+            return number + 0.0
     text = str(value).strip()
     try:
         return _round2(Decimal(text))
