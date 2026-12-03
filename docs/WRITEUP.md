@@ -59,7 +59,7 @@ The validator checks each cited sentence against its source with a third model, 
 
 The checker deliberately runs on a different model from the judge. A loop that rewrites until its grader approves would raise the grader's score by construction.
 
-The judge itself is Qwen with a written rubric, and code computes the comparisons of figures. It agreed with all 41 reference labels from a stronger model, a Claude model, and a second judge agreed with 38 ([ADR-0014](decisions/0014-answer-judge.md)). Moved to a second provider, it agreed with itself on 99 of 100 verdicts ([ADR-0024](decisions/0024-second-provider.md)). The reference labels came from a model, not a person, so judge-based numbers carry that caveat, and a person check of the judge is still open.
+The judge itself is Qwen with a written rubric, and code computes the comparisons of figures. It agreed with all 41 reference labels from a stronger model, a Claude model, and a second judge agreed with 38 ([ADR-0014](decisions/0014-answer-judge.md)). Moved to a second provider, it agreed with itself on 93 of 94 verdicts ([ADR-0024](decisions/0024-second-provider.md)). The reference labels came from a model, not a person, so judge-based numbers carry that caveat, and a person check of the judge is still open.
 
 ## 6. What else was measured and left out
 
