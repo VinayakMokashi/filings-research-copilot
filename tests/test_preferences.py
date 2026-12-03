@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from copilot.eval.preferences import (
     MAX_PAIRS_A_QUESTION,
     VALIDATOR,
     exchange_validator_pairs,
+    latest_ratings,
     rating_pairs,
     retry_pairs,
     run_validator_pairs,
@@ -121,6 +123,23 @@ def test_opposite_ratings_of_one_question_make_pairs_up_to_a_cap() -> None:
     assert len(pairs) == MAX_PAIRS_A_QUESTION
     assert {pair.chosen for pair in pairs} == {GOOD}
     assert {pair.labeller for pair in pairs} == {"readers' ratings"}
+
+
+def test_a_changed_rating_counts_once_as_the_last_one() -> None:
+    noon = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+    up = {"rating": "up", "request_id": "u0", "created": noon, "exchange": exchange("u0", GOOD)}
+    changed = up | {"rating": "down", "created": noon + timedelta(seconds=5)}
+    down = {"rating": "down", "request_id": "d0", "created": noon, "exchange": exchange("d0", BAD)}
+
+    assert len(rating_pairs([up, down])) == 1
+    assert rating_pairs([changed, up, down]) == []  # rated up, then down: down, in any order
+    assert latest_ratings([changed, up, down]) == [changed, down]
+    copied = [r | {"created": str(r["created"])} for r in (up, changed)]  # as a copy keeps it
+    assert latest_ratings(copied) == [copied[1]]
+    undated = [r | {"created": None} for r in (changed, up)]
+    assert latest_ratings(undated) == [undated[1]]  # as given, when no time tells them apart
+    revised = up | {"exchange": exchange("u0", GOOD, revisions=1, draft=BAD)}
+    assert len(exchange_validator_pairs([revised, revised | {"rating": "down"}])) == 1
 
 
 def test_a_revision_that_passed_makes_a_pair_with_the_draft_it_replaced() -> None:
