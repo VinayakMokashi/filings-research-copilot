@@ -47,6 +47,14 @@ resource "google_cloud_scheduler_job" "stop_database" {
       scope                 = "https://www.googleapis.com/auth/cloud-platform"
     }
   }
+
+  # Cloud SQL answers 409 while another operation runs (a demo-up start takes about ten
+  # minutes), so retry for about a quarter of an hour (60, 120, 240 and 480 s).
+  retry_config {
+    retry_count          = 4
+    min_backoff_duration = "60s"
+    max_doublings        = 4
+  }
 }
 
 # Stopping the database is a settings update; Cloud SQL Editor would also allow
