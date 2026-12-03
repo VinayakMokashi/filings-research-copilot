@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from copilot.config import Settings
+from copilot.eval.briefs import BriefCase
 from copilot.eval.financebench import Question
 from copilot.eval.nightly import set_rows
 from copilot.eval.report import RETRY_LATER
@@ -380,7 +381,8 @@ def test_the_judge_comparisons_read_past_a_line_cut_short(tmp_path: Path) -> Non
     path = tmp_path / "judgements.jsonl"
     path.write_text('{"id": "acme_001", "verdict": "correct"}\n' + CUT, encoding="utf-8")
 
-    assert script("compare_judges").read_verdicts(path, "verdict") == ({"acme_001": "correct"}, 0)
+    verdicts, errors, _ = script("compare_judges").read_verdicts(path, "verdict")
+    assert (verdicts, errors) == ({"acme_001": "correct"}, 0)
     assert [item["id"] for item in script("judge_agreement").read_jsonl(path)] == ["acme_001"]
 
 
@@ -454,3 +456,125 @@ def test_a_copilot_run_writes_a_redone_answer_on_a_line_of_its_own(
     fragment, redone = path.read_text(encoding="utf-8").splitlines()
     assert fragment == '{"id": "acme_007", "te'
     assert json.loads(redone)["id"] == "acme_007"
+
+
+# --- Comparing two judges ---------------------------------------------------------------
+
+
+def verdict(qid: str, field: str, said: Any, model: str) -> str:
+    """A judge's record; a verdict given without a model call names no model."""
+    return json.dumps({"id": qid, field: said, "error": None, "model": model}) + "\n"
+
+
+@pytest.mark.parametrize(
+    ("suite", "folder", "file", "field", "said"),
+    [
+        (
+            "correctness",
+            "judgements",
+            "judgements.jsonl",
+            "verdict",
+            ("correct", "incorrect", "refused"),
+        ),
+        ("faithfulness", "faithfulness", "checks.jsonl", "faithful", (True, False, False)),
+    ],
+)
+def test_two_judges_are_compared_only_on_the_answers_both_read(
+    suite: str,
+    folder: str,
+    file: str,
+    field: str,
+    said: tuple[Any, Any, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    yes, no, unread = said
+    module = script("compare_judges")
+    settings = Settings(_env_file=None, data_dir=tmp_path)
+    monkeypatch.setattr(module, "get_settings", lambda: settings)
+    monkeypatch.setattr(module, "load_split", lambda *args, **kwargs: QUESTIONS)
+    judges = {
+        "first": [("acme_001", yes), ("acme_002", yes), ("acme_003", unread), ("acme_004", no)],
+        "second": [("acme_001", yes), ("acme_002", no), ("acme_003", unread), ("acme_004", no)],
+    }
+    for judge, items in judges.items():
+        path = tmp_path / "processed" / folder / "trial" / judge / file
+        path.parent.mkdir(parents=True)
+        # acme_003 declined, or cited nothing: neither judge called a model for it
+        lines = [verdict(qid, field, v, "" if qid == "acme_003" else judge) for qid, v in items]
+        path.write_text("".join(lines), encoding="utf-8")
+
+    results = tmp_path / "results"
+    args = ["first", "second", "--run", "trial", "--suite", suite, "--results-dir", str(results)]
+    assert module.main(args) == 0
+
+    run = results / "judge-agreement" / "trial--first--vs--second" / "dev"
+    summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
+    assert summary["questions"] == 3
+    assert summary["system"]["left_out_without_a_model_call"] == 1
+    assert summary["system"]["disagreements"] == ["acme_002"]
+    assert summary["metrics"]["agree"]["mean"] == pytest.approx(2 / 3)
+
+
+BRIEF_CASES = [
+    BriefCase(
+        id=f"b0{number}",
+        company="Acme Corp",
+        filing="ACMECORP_2031_10K",
+        request="Brief me on Acme Corp's widget business in fiscal 2031.",
+        rubric=["Gives the widget sales", "Gives the widget margin"],
+    )
+    for number in (1, 2, 3)
+]
+
+
+def jury_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: list[dict[str, Any]], reply: str
+) -> tuple[int, dict[str, Any], FakeLLM]:
+    """scripts/jury_briefs.py on a brief run's rows, with the second judge replying `reply`."""
+    module = script("jury_briefs")
+    settings = Settings(_env_file=None, data_dir=tmp_path)
+    directory = tmp_path / "results" / "briefs" / "trial" / "dev"
+    directory.mkdir(parents=True)
+    (directory / "items.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+    llm = FakeLLM(lambda messages, role: reply)
+    monkeypatch.setattr(module, "get_settings", lambda: settings)
+    monkeypatch.setattr(module.briefs, "load_briefs", lambda path: BRIEF_CASES)
+    monkeypatch.setattr(module, "LLMGateway", lambda settings: llm)
+    monkeypatch.setattr(module, "CachedLLM", lambda client, path, models: client)
+    monkeypatch.setattr(module, "PacedLLM", lambda client, **kwargs: client)
+    code = module.main(["--run", "trial", "--results-dir", str(tmp_path / "results")])
+    jury = directory / "jury.json"
+    return code, json.loads(jury.read_text(encoding="utf-8")) if jury.exists() else {}, llm
+
+
+BOTH_MET = json.dumps({"items": [{"n": 1, "met": True}, {"n": 2, "met": True}]})
+
+
+def test_the_brief_jury_compares_only_the_briefs_both_judges_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [
+        {
+            "id": "b01",
+            "text": "Widget sales rose [1].",
+            "met": [True, False],
+            "rubric": 0.5,
+            "judge": "m",
+        },
+        {"id": "b02", "text": "", "met": [False, False], "rubric": 0.0, "judge": ""},
+        {
+            "id": "b03",
+            "text": "Sales and margin rose [1].",
+            "met": [True, True],
+            "rubric": 1.0,
+            "judge": "m",
+        },
+    ]
+
+    code, jury, llm = jury_run(tmp_path, monkeypatch, rows, BOTH_MET)
+
+    assert code == 0
+    assert (jury["briefs"], jury["briefs_without_a_model_call"], jury["items"]) == (2, 1, 4)
+    assert jury["agreement"] == 0.75  # 3 of the 4 items both judges read
+    assert len(llm.calls) == 2

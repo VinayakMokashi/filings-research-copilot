@@ -6,6 +6,10 @@ for the same verdicts on the same briefs and items, and reports the second judge
 score, the share of items the two graded alike, and Cohen's kappa. Its calls go through
 data/cache/brief-jury.jsonl, a cache no other run writes.
 
+Only the briefs both judges read are compared: an empty brief is graded "not met" on every
+item without a model call, and two such gradings always agree. The result says how many
+briefs were left out for it.
+
 Writes eval/results/briefs/<run>/dev/jury.json beside the run's own grades.
 
 Usage: uv run poe jury-briefs --run crew-v1 [--role strong]
@@ -51,17 +55,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     first: list[bool] = []
     second: list[bool] = []
     scores = []
+    unread = 0
     for row in rows:
-        grade = briefs.grade(llm, cases[row["id"]], row["text"], role=args.role)
+        grade = None
+        if row.get("judge") != "":  # the first judge's record names the model it called
+            grade = briefs.grade(llm, cases[row["id"]], row["text"], role=args.role)
+        if grade is None or not grade.model:
+            unread += 1
+            print(f"  {row['id']}: graded without a model call; left out")
+            continue
         first += [bool(met) for met in row["met"]]
         second += grade.met
         scores.append(grade.score)
         print(f"  {row['id']}: first judge {row['rubric']:.2f}, second {grade.score:.2f}")
+    if not scores:
+        print("No brief was graded with a model call by both judges.")
+        return 1
     result = {
         "run": args.run,
         "first_judge": models["fast"],
         "second_judge": models[args.role],
-        "briefs": len(rows),
+        "briefs": len(scores),
+        "briefs_without_a_model_call": unread,
         "items": len(first),
         "first_rubric": round(sum(first) / len(first), 4),
         "second_rubric": round(sum(scores) / len(scores), 4),

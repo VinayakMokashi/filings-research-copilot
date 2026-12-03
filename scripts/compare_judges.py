@@ -11,6 +11,11 @@ eval/results/judge-agreement/<run>--<first>--vs--<second>/dev/:
 - the confusion counts, and each judge's errors (replies that couldn't be read, which count
   against the answer, so a judge that errs often looks strict).
 
+Only the answers both judges read are compared. A verdict given without a model call (the
+judge's "refused" for an answer that declined, a faithfulness check of an answer that cites
+nothing) is no judge's reading: two such verdicts always agree, and would count as a third,
+perfectly agreed category. The summary says how many answers were left out for it.
+
 Usage: uv run poe compare-judges --run doc-agent-v4-full qwen3.8-27b-p2 qwen-3.8-27b-p2
        uv run poe compare-judges --run doc-agent-v4-full qwen3.8-27b-f1 qwen-3.8-27b-f1 \
            --suite faithfulness
@@ -56,11 +61,13 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return records
 
 
-def read_verdicts(path: Path, field: str) -> tuple[dict[str, str], int]:
-    """Each answer's verdict as text, and how many of the judge's replies were errors."""
+def read_verdicts(path: Path, field: str) -> tuple[dict[str, str], int, set[str]]:
+    """Each answer's verdict as text, how many of the judge's replies were errors, and the
+    answers given a verdict without a model call (their record names no model)."""
     records = read_jsonl(path)
     errors = sum(record.get("error") is not None for record in records)
-    return {record["id"]: str(record[field]) for record in records}, errors
+    uncalled = {record["id"] for record in records if record.get("model") == ""}
+    return {record["id"]: str(record[field]) for record in records}, errors, uncalled
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -78,9 +85,11 @@ def main(argv: list[str] | None = None) -> int:
         q.id: q.question_type for q in load_split("dev", settings.data_dir / "raw" / "financebench")
     }
     base = settings.data_dir / "processed" / folder / args.run
-    a, a_errors = read_verdicts(base / first / file_name, field)
-    b, b_errors = read_verdicts(base / second / file_name, field)
-    ids = [qid for qid in types if qid in a and qid in b]
+    a, a_errors, a_uncalled = read_verdicts(base / first / file_name, field)
+    b, b_errors, b_uncalled = read_verdicts(base / second / file_name, field)
+    both = [qid for qid in types if qid in a and qid in b]
+    unread = [qid for qid in both if qid in a_uncalled or qid in b_uncalled]
+    ids = [qid for qid in both if qid not in unread]
     rows: list[dict[str, Any]] = [
         {
             "id": qid,
@@ -111,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
             "first": first,
             "second": second,
             "errors": {first: a_errors, second: b_errors},
+            "left_out_without_a_model_call": len(unread),
             "positive_difference_mcnemar_p": round(p_value, 4),
             "disagreements": [qid for qid in ids if a[qid] != b[qid]],
             "confusion": dict(sorted(confusion.items())),
@@ -124,7 +134,8 @@ def main(argv: list[str] | None = None) -> int:
         f"{first} vs {second} on {len(rows)} answers: agree {metrics['agree'].mean:.3f}, "
         f"kappa {kappa.mean:.3f} ({kappa.low:.2f} to {kappa.high:.2f}); {positive}: "
         f"{metrics['first_positive'].mean:.3f} vs {metrics['second_positive'].mean:.3f} "
-        f"(McNemar p = {p_value:.3f}); errors {a_errors} and {b_errors} -> {directory}"
+        f"(McNemar p = {p_value:.3f}); errors {a_errors} and {b_errors}; {len(unread)} "
+        f"answers judged without a model call left out -> {directory}"
     )
     return 0
 
