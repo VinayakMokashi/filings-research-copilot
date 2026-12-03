@@ -14,7 +14,9 @@ process appends to.
 
 The key includes the model the role resolves to, so changing a role's model never returns
 another model's answer, and the settings the gateway always sends with that model (such as
-reasoning turned off), so a reply made under other settings is never replayed. Sampling at
+reasoning turned off), so a reply made under other settings is never replayed. For the
+same reason, a reply a fallback model served (`fallback_used`) is passed on but not kept:
+under the role model's key, a later run would replay it as that model's own. Sampling at
 a non-zero temperature is still cached: a cached run replays the same sample, which is
 what makes it repeatable.
 """
@@ -103,6 +105,8 @@ class CachedLLM:
         return replace(LLMResponse(**stored), cached=True)
 
     def _store(self, key: str, response: LLMResponse) -> None:
+        if response.fallback_used:  # another model's reply: see the module docstring
+            return
         stored: dict[str, Any] = asdict(response)
         record = {"key": key, "response": stored}
         with self._lock:

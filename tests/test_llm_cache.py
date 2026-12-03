@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
-from copilot.llm import FakeLLM, LLMResponse, ModelRole, user
+from copilot.llm import FakeLLM, LLMResponse, Message, ModelRole, user
 from copilot.llm.cache import CachedLLM, cache_key
 
 MODELS: dict[ModelRole, str] = {"fast": "groq/qwen", "strong": "groq/gpt-oss"}
@@ -93,6 +95,44 @@ def test_async_calls_share_the_cache(tmp_path: Path) -> None:
 
     assert first.text == second.text == "async answer"
     assert second.cached
+
+
+class _FellBack:
+    """A client whose fallback model answered every call in place of the role's model."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(
+        self, messages: Sequence[Message], *, role: ModelRole = "fast", **_: Any
+    ) -> LLMResponse:
+        self.calls += 1
+        return LLMResponse(
+            text="from the fallback",
+            role=role,
+            model="cerebras/gpt-oss-120b",
+            latency_s=0.1,
+            fallback_used=True,
+        )
+
+    async def acomplete(
+        self, messages: Sequence[Message], *, role: ModelRole = "fast", **extra: Any
+    ) -> LLMResponse:
+        return self.complete(messages, role=role, **extra)
+
+
+def test_a_fallback_model_s_reply_is_never_kept_as_the_role_s(tmp_path: Path) -> None:
+    path = tmp_path / "llm.jsonl"
+    fell_back = _FellBack()
+    cached = CachedLLM(fell_back, path, MODELS)
+
+    first = cached.complete([user("q")], role="strong")
+    second = asyncio.run(cached.acomplete([user("q")], role="strong"))
+    later = CachedLLM(FakeLLM(["the strong model's own"]), path, MODELS)
+
+    assert (first.text, first.cached, second.cached) == ("from the fallback", False, False)
+    assert fell_back.calls == 2
+    assert later.complete([user("q")], role="strong").text == "the strong model's own"
 
 
 def test_a_cache_answers_from_another_file_without_writing_to_it(tmp_path: Path) -> None:
