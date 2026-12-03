@@ -2,9 +2,10 @@
 for, the judge on a sample of them, and rewards from the judge and from ratings.
 
 - **What it learns from.** Only fresh answers an arm wrote as the bandit's choice or as the
-  coin's control (`policy`, `control`). A second answer (`retry`) follows a thumbs down,
-  so its question is harder than the arm's usual one; an answer from the cache wasn't
-  written for its request. Both are logged, and reward nothing.
+  coin's control (`policy`, `control`). A second answer (`retry_of`) follows a thumbs
+  down, so its question is harder than the arm's usual one, whichever way its arm was
+  drawn; an answer from the cache wasn't written for its request. Both are logged, and
+  reward nothing.
 - **The judge** is the nightly evaluation's faithfulness check (prompt 1) on the paid
   `fast` model, with reasoning off (ADR-0024). It scores `judge_share` of the visitors'
   answers, chosen at random, and every canary answer, while the day's spend is under the
@@ -104,6 +105,8 @@ class OnlineBandit:
         event = {"type": "event", "event": "reward", "arm": arm, "assignment": assignment}
         if assignment not in LEARNS_FROM:
             return event | {"judged": False}
+        if exchange.get("retry_of") is not None:  # a second answer: logged, never learned from
+            return event | {"judged": False}
         with self._lock:
             sampled = self._rng.random() < (1.0 if canary else self.judge_share)
         if not sampled or not self.chooser.under_cap():
@@ -133,6 +136,8 @@ class OnlineBandit:
         value = 1.0 if rating == "up" else 0.0
         self.log.update(str(exchange["request_id"]), {"thumbs": value})
         if exchange.get("assignment") not in LEARNS_FROM:
+            return False
+        if exchange.get("retry_of") is not None:
             return False
         self.chooser.reward(str(arm), value)
         return True
