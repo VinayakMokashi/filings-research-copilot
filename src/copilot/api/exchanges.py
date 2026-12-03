@@ -62,7 +62,8 @@ def exchange_record(
     canary: bool = False,
     retry_of: str | None = None,
 ) -> dict[str, Any]:
-    """One exchange as the API keeps it; `details` is empty for an answer from the cache."""
+    """One exchange as the API keeps it; `details` is empty for an answer from the cache,
+    whose arm is then the one its response names, so a second answer avoids it."""
     result = details.get("result") or {}
     answer = result.get("answer") or {}
     draft = (details.get("draft") or {}).get("answer") or {}
@@ -89,7 +90,7 @@ def exchange_record(
         "validation": dict(response.get("validation") or {}),
         "revisions": int(details.get("revisions", 0)),
         "draft": draft.get("text") if details.get("revisions") else None,
-        "arm": result.get("arm"),
+        "arm": result.get("arm") or response.get("arm"),  # a stored answer's, from its response
         "assignment": result.get("assignment"),
         "models": tokens,
         "cost_usd": cost,
