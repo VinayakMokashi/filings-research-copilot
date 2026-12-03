@@ -618,3 +618,74 @@ def test_the_brief_jury_scores_both_judges_per_brief(
     assert jury["first_rubric"] == 0.75  # (0.5 + 1.0) / 2, not 4 of 5 items pooled (0.8)
     assert jury["second_rubric"] == round((1.0 + 2 / 3) / 2, 4)
     assert jury["rubric_basis"].startswith("per brief")
+
+
+# --- Validating stored answers ----------------------------------------------------------
+
+PAGE = {
+    "number": 1,
+    "doc_name": "ACMECORP_2031_10K",
+    "page": 4,
+    "label": "Acme Corp 10-K, page 5",
+    "text": "Widget sales were $47 million in fiscal 2031, up from $41 million.",
+    "tokens": 16,
+}
+SALES = "Acme Corp's widget sales were $47 million in fiscal 2031 [1]."
+SECOND_FAILS = json.dumps(
+    {
+        "sentences": [
+            {"n": 1, "supported": True, "supporting": [1]},
+            {"n": 2, "supported": False, "supporting": []},
+        ]
+    }
+)
+
+
+def stored(text: str) -> dict[str, Any]:
+    return {
+        "id": "acme_001",
+        "answerable": True,
+        "text": text,
+        "missing": "",
+        "error": None,
+        "sources": [PAGE],
+        "cited": [1],
+        "calculations": [],
+    }
+
+
+def validated(text: str, checks: list[str], writes: list[str]) -> tuple[dict[str, Any], FakeLLM]:
+    """A stored answer through scripts/validate_answers.py; the result and the writer."""
+    writer = FakeLLM(writes)
+    result = script("validate_answers").validate(
+        stored(text),
+        "What were Acme Corp's widget sales in fiscal 2031?",
+        PacedLLM(FakeLLM(checks), pause_s=0.0),
+        PacedLLM(writer, pause_s=0.0),
+    )
+    return result, writer
+
+
+def test_a_labelled_assessment_doesnt_fail_a_stored_answer() -> None:
+    text = f"{SALES} Assessment: the widget business is growing [1]."
+
+    result, writer = validated(text, [SECOND_FAILS], [])
+
+    assert writer.calls == []  # passed as the copilot passes it: nothing to revise
+    validation = result["validation"]
+    assert (validation["faithful_first"], validation["faithful"]) == (True, True)
+    assert (validation["revisions"], validation["trimmed"]) == (0, False)
+    assert result["text"] == text
+
+
+def test_a_revision_that_declines_is_set_aside_for_what_was_verified() -> None:
+    text = f"{SALES} The company expects to lead the market [1]."
+    declined = {"answerable": False, "answer": "", "calculations": [], "missing": "the sales"}
+
+    result, writer = validated(text, [SECOND_FAILS], [json.dumps(declined)])
+
+    assert len(writer.calls) == 1
+    assert (result["answerable"], result["text"]) == (True, SALES)
+    validation = result["validation"]
+    assert (validation["refusal_set_aside"], validation["revisions"]) == (True, 0)
+    assert validation["unverified"] == ["The company expects to lead the market [1]."]
