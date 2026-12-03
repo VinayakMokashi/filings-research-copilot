@@ -317,6 +317,29 @@ def test_the_search_page_lists_passages_and_counts_a_page_opened(
     assert "The whole page." in [text.value for text in app.text]
 
 
+def test_a_failed_search_can_be_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    searched: list[str] = []
+
+    def search(self: CopilotClient, query: str) -> dict[str, Any] | None:
+        searched.append(query)
+        return None if len(searched) == 1 else FOUND  # the first meets a cold start
+
+    monkeypatch.setattr(CopilotClient, "search", search)
+
+    app = AppTest.from_function(search_script, default_timeout=60).run()
+    app.text_input(key="search_query").set_value("3M capex").run()
+
+    assert any("isn't available" in warning.value for warning in app.warning)
+    app.button(key="search-again").click().run()
+
+    assert not app.exception
+    assert searched == ["3M capex", "3M capex"]
+    assert not app.warning
+    assert [text.value for text in app.text][:2] == ["Passage 0.", "Passage 1."]
+    app.run()
+    assert searched == ["3M capex", "3M capex"]  # a search that worked isn't repeated
+
+
 def test_a_page_that_failed_to_load_loads_when_opened_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
