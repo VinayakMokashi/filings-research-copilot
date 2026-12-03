@@ -135,12 +135,16 @@ def distance(reference: Figure, candidate: Figure) -> float:
     """How far apart two figures are, relative to the reference, after allowing for scale.
 
     Plain numbers may differ by a power of a thousand ($1,577 million and 1.577 billion);
-    a percentage may be written as a fraction (25% and 0.25).
+    a percentage may be written as a fraction (25% and 0.25), so a plain figure is scaled
+    up to compare with a percentage and a percentage down, never the other way: $1577.00 is
+    not 15.77%.
     """
     if reference.value == 0 or candidate.value == 0:
         return 0.0 if reference.value == candidate.value else math.inf
-    if reference.percent != candidate.percent:
-        scales: tuple[float, ...] = (1.0, 100.0, 0.01)
+    if reference.percent and not candidate.percent:
+        scales: tuple[float, ...] = (1.0, 100.0)
+    elif candidate.percent and not reference.percent:
+        scales = (1.0, 0.01)
     else:
         scales = (1.0,) if reference.percent else _SCALES
     return min(abs(candidate.value * scale / reference.value - 1.0) for scale in scales)
