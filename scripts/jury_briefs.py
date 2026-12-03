@@ -10,6 +10,9 @@ Only the briefs both judges read are compared: an empty brief is graded "not met
 item without a model call, and two such gradings always agree. The result says how many
 briefs were left out for it.
 
+Both judges' rubric scores are taken as the run's own is: each brief's share of its items
+met, averaged over the briefs (`rubric_basis`), so they can be set side by side.
+
 Writes eval/results/briefs/<run>/dev/jury.json beside the run's own grades.
 
 Usage: uv run poe jury-briefs --run crew-v1 [--role strong]
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -54,7 +58,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     llm = PacedLLM(cache, tokens_per_minute=settings.llm_tokens_per_minute)
     first: list[bool] = []
     second: list[bool] = []
-    scores = []
+    first_scores: list[float] = []  # each brief's share of its items, by each judge
+    scores: list[float] = []
     unread = 0
     for row in rows:
         grade = None
@@ -64,8 +69,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             unread += 1
             print(f"  {row['id']}: graded without a model call; left out")
             continue
-        first += [bool(met) for met in row["met"]]
+        met = [bool(item) for item in row["met"]]
+        first += met
         second += grade.met
+        first_scores.append(sum(met) / len(met))
         scores.append(grade.score)
         print(f"  {row['id']}: first judge {row['rubric']:.2f}, second {grade.score:.2f}")
     if not scores:
@@ -78,8 +85,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "briefs": len(scores),
         "briefs_without_a_model_call": unread,
         "items": len(first),
-        "first_rubric": round(sum(first) / len(first), 4),
-        "second_rubric": round(sum(scores) / len(scores), 4),
+        "rubric_basis": "per brief: each brief's share of its items met, averaged over briefs",
+        "first_rubric": round(statistics.fmean(first_scores), 4),
+        "second_rubric": round(statistics.fmean(scores), 4),
         "agreement": round(briefs.agreement(first, second), 4),
         "kappa": round(cohens_kappa([str(v) for v in first], [str(v) for v in second]), 4),
     }
