@@ -177,9 +177,11 @@ class Components:
     answers on the `small` role and `writer` revises them on the `strong` role; without
     both, answers pass unchecked. Outside a strict run, an answer also passes unchecked, or
     keeps no notes, when the checker or the notes model is refused or replies with JSON
-    that doesn't parse. `rewriter` makes follow-ups standalone; `notes` and
-    `store` keep notes about the user across conversations, when both are set. `brief`
-    writes briefs; without it, a request for one gets a short note.
+    that doesn't parse, or fails in any other way; a store that fails costs only the notes.
+    A writer that fails stops the revising, and the answer is cut to the sentences its
+    check verified. `rewriter` makes follow-ups standalone; `notes` and `store` keep notes
+    about the user across conversations, when both are set. `brief` writes briefs; without
+    it, a request for one gets a short note.
     """
 
     router: Router
@@ -215,6 +217,11 @@ UNWRITTEN_REPLY = (
     "asked for. Please ask again."
 )
 UNWRITTEN = "the writer's reply couldn't be read as an answer"  # the response's `error`
+CHECK_FAILED = {  # why an answer went out unchecked, by the event `failure` names
+    "quota": "the checker's quota is used up",
+    "unreadable": "the checker's reply was unreadable",
+    "failed": "the checker's call failed",
+}
 TABLE_ROWS = 50  # rows of a query result a response carries, for a table or a chart
 SMALLTALK_PROMPT = (
     "You are the research assistant of a copilot for public-company filings. It answers "
@@ -244,6 +251,16 @@ def usage(meters: Iterable[PacedLLM]) -> dict[str, tuple[int, int]]:
             old_prompt, old_completion = total.get(model, (0, 0))
             total[model] = (old_prompt + prompt, old_completion + completion)
     return total
+
+
+def failure(exc: Exception) -> tuple[str, str]:
+    """How a node reports a step that failed: the event (`quota`, `unreadable` or `failed`)
+    and the error, a model error's message (the gateway scrubs keys from it) or any other
+    error's type alone, since its message may hold a service's address."""
+    if not isinstance(exc, LLMError):
+        return "failed", type(exc).__name__
+    event = "quota" if exc.rate_limited else "unreadable" if exc.invalid_reply else "failed"
+    return event, str(exc)[:200]
 
 
 class Node(Protocol):
@@ -679,14 +696,12 @@ def build_graph(
             if verdict.error is not None:  # JSON, but not the check's: no verdict at all
                 reason = f"The checker's reply doesn't fit the check: {verdict.error}"
                 raise LLMError(reason[:300], invalid_reply=True)
-        except LLMError as exc:
-            if parts.strict or not (exc.rate_limited or exc.invalid_reply):
+        except LLMError as exc:  # the check is optional: the answer goes out unchecked
+            if parts.strict:
                 raise
-            if exc.rate_limited:
-                emit("validate", "quota", error=str(exc)[:200])
-                return {"validation": {"checked": False, "error": "the checker's quota is used up"}}
-            emit("validate", "unreadable", error=str(exc)[:200])
-            return {"validation": {"checked": False, "error": "the checker's reply was unreadable"}}
+            event, error = failure(exc)
+            emit("validate", event, error=error)
+            return {"validation": {"checked": False, "error": CHECK_FAILED[event]}}
         revisions = state.get("revisions", 0)
         checked = verdict_record(verdict) | {"checked": True, "revisions": revisions}
         emit(
@@ -720,10 +735,11 @@ def build_graph(
         assert parts.writer is not None  # validate sends answers here only with a writer
         try:
             revised = revise_answer(parts.writer, prompt, state["standalone"], answer, failed)
-        except LLMError as exc:
-            if parts.strict or not exc.rate_limited:
+        except LLMError as exc:  # revising is optional: the answer stands, to be cut
+            if parts.strict:
                 raise
-            emit("revise", "quota", error=str(exc)[:200])
+            event, error = failure(exc)
+            emit("revise", event, error=error)
             return {"revisions": MAX_REVISIONS}  # stop revising; the next check trims
         if answer.answerable and not revised.answerable:
             # A refusal would lose what the sources do support: keep the answer, and let the
@@ -780,12 +796,13 @@ def build_graph(
         try:
             facts = extract(parts.notes, state["question"], response.get("text", ""))
             operations = reconcile(parts.notes, recall(parts.store, user), facts)
-        except LLMError as exc:
-            if parts.strict or not (exc.rate_limited or exc.invalid_reply):
+            done = apply(parts.store, user, operations)
+        except Exception as exc:  # the reply is written: notes are kept on a best-effort basis
+            if parts.strict:
                 raise
-            emit("remember", "quota" if exc.rate_limited else "unreadable", error=str(exc)[:200])
+            event, error = failure(exc)
+            emit("remember", event, error=error)
             return {}
-        done = apply(parts.store, user, operations)
         emit("remember", "notes", facts=len(facts), **done)
         return {}
 

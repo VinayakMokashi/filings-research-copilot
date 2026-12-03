@@ -590,6 +590,44 @@ def test_a_strict_run_stops_on_a_check_reply_off_the_schema() -> None:
     assert raised.value.invalid_reply
 
 
+def timed_out(messages: Sequence[Message], role: ModelRole) -> str:
+    raise LLMError(f"The {role} model call failed: Timeout")
+
+
+def test_a_check_that_times_out_lets_the_answer_pass_unchecked() -> None:
+    pilot = copilot(["doc"], checker=FakeLLM(timed_out), writer=FakeLLM([]))
+
+    events = list(pilot.stream("What risks does Netflix name?", thread_id="t"))
+
+    noted = [(e["event"], e["error"]) for e in events if e.get("event") and e["node"] == "validate"]
+    assert noted == [("failed", "The small model call failed: Timeout")]
+    assert events[-1]["answered"] is True
+    assert events[-1]["text"] == "Netflix names intense competition as a risk [1]."
+    with pytest.raises(LLMError):
+        copilot(["doc"], checker=FakeLLM(timed_out), writer=FakeLLM([]), strict=True).ask(
+            "What risks does Netflix name?", thread_id="t"
+        )
+
+
+def test_a_revision_that_times_out_leaves_the_answer_cut_to_what_was_verified() -> None:
+    def half(messages: Sequence[Message], role: ModelRole) -> str:
+        return HALF
+
+    doc = FakeDoc(answer(TWO))
+    pilot = copilot(["doc"], doc=doc, checker=FakeLLM(half), writer=FakeLLM(timed_out))
+
+    events = list(pilot.stream("What risks does Netflix name?", thread_id="t"))
+
+    assert ("revise", "failed") in [(e.get("node"), e.get("event")) for e in events]
+    assert events[-1]["answered"] is True
+    assert events[-1]["text"] == "Netflix names intense competition as a risk [1]."
+    assert events[-1]["validation"]["unverified"] == ["It expects to lead the market [1]."]
+    with pytest.raises(LLMError):
+        copilot(
+            ["doc"], doc=doc, checker=FakeLLM(half), writer=FakeLLM(timed_out), strict=True
+        ).ask("What risks does Netflix name?", thread_id="t")
+
+
 def test_data_answers_and_refusals_are_not_checked() -> None:
     checker = FakeLLM([])
     pilot = copilot(["data", "doc"], checker=checker, writer=FakeLLM([]))
@@ -751,6 +789,52 @@ def test_without_a_store_no_notes_are_kept() -> None:
 
     remembered = [e for e in events if e["type"] == "event" and e.get("node") == "remember"]
     assert remembered[0]["event"] == "skipped"
+
+
+class BrokenStore(InMemoryStore):
+    """A store that reads but can't write, as a database that went away mid-turn."""
+
+    def put(self, *args: Any, **kwargs: Any) -> None:
+        raise ConnectionError("lost the connection to postgresql://copilot@10.0.0.5/notes")
+
+
+@pytest.mark.parametrize(
+    ("notes", "store", "error"),
+    [
+        (FakeLLM(timed_out), InMemoryStore(), "The small model call failed: Timeout"),
+        (
+            FakeLLM(
+                [
+                    json.dumps({"facts": ["Follows Netflix."]}),
+                    json.dumps({"operations": [{"action": "add", "text": "Follows Netflix."}]}),
+                ]
+            ),
+            BrokenStore(),
+            "ConnectionError",
+        ),
+    ],
+    ids=["notes model", "store"],
+)
+def test_a_note_that_fails_never_costs_the_answer(
+    notes: FakeLLM, store: BaseStore, error: str
+) -> None:
+    components = parts(["doc"], notes=notes, store=store)
+
+    events = list(
+        Copilot(components).stream("What risks does Netflix name?", thread_id="t", user_id="u1")
+    )
+
+    remembered = [(e["event"], e["error"]) for e in events if e.get("event") == "failed"]
+    assert remembered == [("failed", error)]
+    assert events[-1]["type"] == "response"
+    assert events[-1]["text"] == "Netflix names intense competition as a risk [1]."
+
+
+def test_a_strict_run_stops_on_a_note_that_fails() -> None:
+    components = parts(["doc"], notes=FakeLLM(timed_out), store=InMemoryStore(), strict=True)
+
+    with pytest.raises(LLMError):
+        Copilot(components).ask("What risks does Netflix name?", thread_id="t", user_id="u1")
 
 
 def test_a_recorded_turn_is_built_on_by_a_follow_up() -> None:
