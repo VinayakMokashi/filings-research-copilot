@@ -16,7 +16,7 @@ How the online answer bandit and the canary that feeds it are switched on and of
 
 The cap is a Terraform variable in `infra/terraform/envs/prod/variables.tf`.
 
-1. Set `bandit_daily_usd` (0 is off) in a pull request, merge it, and apply prod from a clean worktree of `origin/main`, plan first ([deploy runbook](deploy.md)). The API gets a new revision on the same image.
+1. Set `bandit_daily_usd` (0 is off) in a pull request, merge it, and apply prod from a clean worktree of `origin/main`: plan right before the apply, with no CI or Deploy run in progress and no service pinned ([deploy runbook](deploy.md#4-apply-the-environment)). The API gets a new revision on the same image.
 2. Switch the canary with it: `gh workflow disable canary.yml` when the bandit goes off, `gh workflow enable canary.yml` when it comes back. It is approved only while the bandit is on.
 
 The arms' statistics stay in Firestore, so a bandit switched on again starts from what it learned.

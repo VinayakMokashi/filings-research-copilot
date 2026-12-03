@@ -136,6 +136,8 @@ Cloud SQL can't create a stopped instance, so the instance is created running, a
 
 The services start on Google's sample image; the first deploy replaces it. A deploy changes only the image, which Terraform ignores, and `demo-up` and `demo-down` change only whether the database runs, which it ignores too. So a plan right after either should say "No changes".
 
+**Plan right before applying.** Because Terraform ignores the image, a saved plan carries the image each service had when it was made; applied after a deploy, it would roll the services back to those images, with no smoke test. Plan only when no CI or Deploy run is in progress, apply at once, and plan again if a deploy ran in between. While a rollback's pin is in place, the plan warns (`serving_latest`): route the service back to its latest revision first ([roll back by hand](#roll-back-by-hand)).
+
 ## Connect GitHub
 
 After the bootstrap, set the repository's variables from its outputs. None of them is secret: the deploy reaches Google Cloud through workload identity federation.
@@ -181,7 +183,7 @@ gcloud run revisions list --service=api --region=asia-south1
 gcloud run services update-traffic api --to-revisions=<revision>=100 --region=asia-south1
 ```
 
-The next deploy sends the traffic to the newest revision again. To do that by hand, run `gcloud run services update-traffic api --to-latest --region=asia-south1`.
+The next deploy sends the traffic to the newest revision again. To do that by hand, run `gcloud run services update-traffic api --to-latest --region=asia-south1`. Until then the service is pinned, and every Terraform plan warns about it: don't apply `envs/prod` over a pin, since the new revision would get no traffic.
 
 ## Qdrant Cloud
 
