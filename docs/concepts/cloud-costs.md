@@ -58,7 +58,7 @@ ORDER BY day, gross DESC
 
 | File | What it decides |
 |---|---|
-| `infra/terraform/bootstrap/main.tf` | The $15 monthly budget, before credits; the export's dataset; the registry's cleanup policy (three newest versions kept, the rest deleted after a week) |
+| `infra/terraform/bootstrap/main.tf` | The $10 monthly budget, before credits; the export's dataset; the registry's cleanup policy (the three newest deploys kept, nine versions, the rest deleted after a week). The $5 Cloud Run spend cap is outside Terraform ([deploy runbook](../runbooks/deploy.md#the-cloud-run-spend-cap)) |
 | `infra/terraform/modules/cloud-run-service/main.tf` | Request-based billing (`cpu_idle = true`) and scaling to zero |
 | `infra/terraform/envs/prod/services.tf` | Each service's CPU, memory and request timeout. The UI's 3,600 s bounds one websocket |
 | `src/copilot/ui/app.py`, `src/copilot/ui/static/paused.html` | The UI's idle limit: a page without input for 15 minutes (`FRC_UI_IDLE_MINUTES`) leaves for a static page, which closes its websocket |

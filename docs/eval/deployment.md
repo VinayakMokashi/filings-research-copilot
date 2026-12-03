@@ -200,7 +200,7 @@ The UI counts a visitor's quota by the last address in `X-Forwarded-For` ([ADR-0
 | Monitoring's alert conditions | $0 so far | Price list: $0.10 a condition a month once charged; four conditions, $0.40 |
 | **Total** | **About $2.10**, at most $2.70 | |
 
-The budget, $15 a month with emails at 50%, 90% and 100%, stays well above it.
+The budget, $15 a month with emails at 50%, 90% and 100%, stays well above it (since 3 December 2026: $10, and a $5 spend cap on Cloud Run).
 
 ### A demo hour
 
