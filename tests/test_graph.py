@@ -6,7 +6,7 @@ import json
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import httpx
 import pytest
@@ -438,6 +438,54 @@ def test_a_failed_node_s_error_travels_as_text_without_its_request(tmp_path: Pat
     sent = json.dumps(jsonable_encoder(events)) + trace.path.read_text(encoding="utf-8")
     assert SECRET not in sent
     assert "cluster.example.test" not in sent
+
+
+def json_refused(*_: Any) -> NoReturn:
+    raise LLMError("The strong model call failed: json_validate_failed", invalid_reply=True)
+
+
+class Unreadable:
+    """A specialist whose model reply the provider refused as JSON that doesn't parse."""
+
+    def answer(self, question: str, avoid: str | None = None) -> NoReturn:
+        json_refused()
+
+    def run(self, request: str, emit: Any = None) -> NoReturn:
+        json_refused()
+
+
+def unreadable_parts(route: Route, *, strict: bool = False) -> Components:
+    components = parts([route], strict=strict)
+    components.doc = components.hybrid = components.brief = Unreadable()
+    return components
+
+
+@pytest.mark.parametrize("route", ["doc", "hybrid", "brief"])
+def test_a_reply_refused_as_invalid_json_asks_the_visitor_to_ask_again(route: Route) -> None:
+    events = list(Copilot(unreadable_parts(route)).stream("Risks at Netflix?", thread_id="t"))
+
+    assert (route, "unreadable") in [(e.get("node"), e.get("event")) for e in events]
+    response = events[-1]
+    assert response["answered"] is False
+    assert response["text"].startswith("The answer couldn't be written this time")
+    assert response["error"] == "the writer's reply couldn't be read as an answer"
+    with pytest.raises(LLMError):
+        Copilot(unreadable_parts(route, strict=True)).ask("Risks at Netflix?", thread_id="t")
+
+
+def test_a_follow_up_whose_rewrite_was_refused_as_invalid_json_goes_on_as_asked() -> None:
+    pilot = Copilot(parts(["data", "data"], rewriter=FakeLLM(json_refused)))
+
+    pilot.ask("What was Netflix's revenue in 2022?", thread_id="t")
+    events = list(pilot.stream("And in 2021?", thread_id="t"))
+
+    assert ("rewrite", "unreadable") in [(e.get("node"), e.get("event")) for e in events]
+    assert events[-1]["standalone"] == "And in 2021?"
+    assert events[-1]["answered"] is True
+    strict = Copilot(parts(["data", "data"], rewriter=FakeLLM(json_refused), strict=True))
+    strict.ask("What was Netflix's revenue in 2022?", thread_id="t")
+    with pytest.raises(LLMError):
+        strict.ask("And in 2021?", thread_id="t")
 
 
 def test_rows_without_their_analysis_are_shown_unless_the_run_is_strict() -> None:

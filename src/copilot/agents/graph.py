@@ -420,6 +420,7 @@ def to_draft(result: dict[str, Any]) -> dict[str, Any]:
         "sql": None,
         "table": None,
         "chart": None,
+        "error": result.get("error"),
     }
 
 
@@ -533,11 +534,19 @@ def build_graph(
 ) -> CompiledStateGraph[CopilotState, None, CopilotState, CopilotState]:
     """The copilot's graph over `parts`; see the module docstring."""
 
-    def quota(node: str, exc: LLMError) -> dict[str, Any]:
-        if parts.strict or not exc.rate_limited:
+    def refused(node: str, exc: LLMError) -> dict[str, Any]:
+        """A specialist's reply when its model call was refused for a spent quota, or because
+        the provider found the model's reply wasn't the JSON asked for: outside a strict run,
+        the visitor is asked to try again; any other error, or any error in a strict run, is
+        raised."""
+        if parts.strict or not (exc.rate_limited or exc.invalid_reply):
             raise exc
-        emit(node, "quota", error=str(exc)[:200])
-        return {"result": {"kind": node, "text": QUOTA_REPLY, "answered": False}}
+        event, error = failure(exc)
+        emit(node, event, error=error)
+        if exc.rate_limited:
+            return {"result": {"kind": node, "text": QUOTA_REPLY, "answered": False}}
+        unread = {"kind": node, "text": UNWRITTEN_REPLY, "answered": False, "error": UNWRITTEN}
+        return {"result": unread}
 
     def rewrite(state: CopilotState) -> dict[str, Any]:
         question = " ".join(state["question"].split())
@@ -550,10 +559,11 @@ def build_graph(
             return {**PER_TURN, "standalone": question}
         try:
             result = rewrite_followup(parts.rewriter, turns, question, notes)
-        except LLMError as exc:
-            if parts.strict or not exc.rate_limited:
+        except LLMError as exc:  # the question goes on as asked
+            if parts.strict or not (exc.rate_limited or exc.invalid_reply):
                 raise
-            emit("rewrite", "quota", error=str(exc)[:200])
+            event, error = failure(exc)
+            emit("rewrite", event, error=error)
             return {**PER_TURN, "standalone": question}
         emit(
             "rewrite",
@@ -607,7 +617,7 @@ def build_graph(
         try:
             agent_answer = parts.doc.answer(state["standalone"], avoid=avoid)
         except LLMError as exc:
-            return quota("doc", exc)
+            return refused("doc", exc)
         record = answer_record(agent_answer.answer)
         filings = agent_answer.retrieval.filings
         emit(
@@ -638,7 +648,7 @@ def build_graph(
         answer = parts.data.ask(state["standalone"])
         # Rows without their written analysis still help a person; a batch run must stop.
         if answer.rate_limited and (parts.strict or not answer.ok):
-            return quota("data", LLMError(answer.answer, rate_limited=True))
+            return refused("data", LLMError(answer.answer, rate_limited=True))
         emit("data", "answer", status=answer.status, sql=answer.sql, rows=len(answer.rows))
         return {"result": {"kind": "data", "data": data_record(answer)}}
 
@@ -646,7 +656,7 @@ def build_graph(
         try:
             found = parts.hybrid.answer(state["standalone"])
         except LLMError as exc:
-            return quota("hybrid", exc)
+            return refused("hybrid", exc)
         record = answer_record(found.answer)
         data = data_record(found.data) if found.data is not None else None
         emit(
@@ -685,7 +695,7 @@ def build_graph(
         try:
             written = parts.brief.run(state["standalone"], report)
         except LLMError as exc:
-            return quota("brief", exc)
+            return refused("brief", exc)
         return {"result": brief_record(written)}
 
     def smalltalk(state: CopilotState) -> dict[str, Any]:
@@ -698,7 +708,7 @@ def build_graph(
                 max_tokens=512,
             )
         except LLMError as exc:
-            return quota("smalltalk", exc)
+            return refused("smalltalk", exc)
         return {"result": {"kind": "smalltalk", "text": response.text.strip(), "answered": True}}
 
     def decline(state: CopilotState) -> dict[str, Any]:
