@@ -42,6 +42,7 @@ from copilot.eval.nightly import (
     compare,
     copilot_rows,
     history_line,
+    instruments,
     run_steps,
     set_rows,
     steps,
@@ -122,6 +123,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "started": started.isoformat(timespec="seconds"),
         "finished": datetime.now(UTC).isoformat(timespec="seconds"),
         "models": role_models(settings),
+        "instruments": instruments(results, run),  # what graded it: compare() tests like for like
         "budget_usd": args.budget,
         "spent_usd": round(RunBudget(ledger, args.budget).spent(), 4),
         "spent_by_model": {model: round(usd, 4) for model, usd in spent_by_model(ledger).items()},
