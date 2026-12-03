@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import traceback
 from typing import Any, cast
 
 import pytest
@@ -269,6 +271,36 @@ def test_error_messages_never_contain_api_keys(settings: Settings) -> None:
     assert "test-groq-key" not in str(info.value)
     assert leaked not in str(info.value)
     assert "[redacted]" in str(info.value)
+
+
+def _call(gateway: LLMGateway, asynchronous: bool) -> None:
+    if asynchronous:
+        asyncio.run(gateway.acomplete([user("hi")]))
+    else:
+        gateway.complete([user("hi")])
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_a_logged_traceback_of_a_failure_shows_no_key(
+    settings: Settings, asynchronous: bool
+) -> None:
+    # A logged traceback prints an error's cause and context too, so the scrubbed error
+    # must not carry the provider's own exception, which quotes the key here.
+    leaked = "gsk_" + "A1b2C3d4" * 3
+    bad_key = AuthenticationError(
+        message=f"Invalid API Key: {leaked} (test-groq-key)", llm_provider="groq", model="m"
+    )
+
+    with pytest.raises(LLMError) as info:
+        _call(_gateway_failing_with(settings, bad_key), asynchronous)
+
+    logged = "".join(traceback.format_exception(info.value))
+    assert info.value.__cause__ is None
+    assert info.value.__context__ is None
+    assert "AuthenticationError: " in logged
+    assert "[redacted]" in logged
+    assert "test-groq-key" not in logged
+    assert not re.search(r"gsk_[A-Za-z0-9_-]{8,}", logged)
 
 
 def test_repeated_failures_keep_their_real_cause(settings: Settings) -> None:

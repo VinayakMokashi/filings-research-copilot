@@ -173,8 +173,10 @@ class LLMGateway:
         try:
             raw = self._router.completion(model=role, messages=_payload(messages), **kwargs)
         except Exception as exc:
-            raise self._error(exc, role) from exc
-        return self._finish(raw, role, time.perf_counter() - started)
+            error = self._error(exc, role)
+        else:
+            return self._finish(raw, role, time.perf_counter() - started)
+        raise error from None  # outside the handler: see `_error`
 
     async def acomplete(
         self,
@@ -195,8 +197,10 @@ class LLMGateway:
                 model=role, messages=cast(Any, _payload(messages)), **kwargs
             )
         except Exception as exc:
-            raise self._error(exc, role) from exc
-        return self._finish(raw, role, time.perf_counter() - started)
+            error = self._error(exc, role)
+        else:
+            return self._finish(raw, role, time.perf_counter() - started)
+        raise error from None  # outside the handler: see `_error`
 
     def _call_kwargs(
         self, temperature: float | None, max_tokens: int | None, extra: dict[str, Any]
@@ -210,6 +214,12 @@ class LLMGateway:
         return kwargs
 
     def _error(self, exc: Exception, role: ModelRole) -> LLMError:
+        """The scrubbed error a failed call raises, with the provider's error type and text.
+
+        It is raised outside the `except` block and `from None`, so the provider's own
+        exception is neither its cause nor its context: that exception may quote a key, and
+        a logged traceback prints an error's cause and context in full.
+        """
         # A reached spend limit means the same as a spent quota: stop, and try later.
         rate_limited = isinstance(exc, RateLimitError) or SPEND_LIMIT in str(exc)
         invalid_reply = INVALID_JSON in str(exc)
