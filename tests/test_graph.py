@@ -8,9 +8,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+from fastapi.encoders import jsonable_encoder
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
+from qdrant_client.http.exceptions import ResponseHandlingException
 
 from copilot.agents.brief import Brief, BriefCrew
 from copilot.agents.build import postgres_checkpointer
@@ -362,6 +365,37 @@ def test_a_strict_run_stops_on_a_spent_quota_and_traces_the_error(tmp_path: Path
     lines = [json.loads(line) for line in trace.path.read_text(encoding="utf-8").splitlines()]
     assert lines[-1]["type"] == "error"
     assert [line["error"] is not None for line in lines if line["type"] == "end"][-1]
+    assert lines[-1]["error"] == "LLMError: Netflix's revenue was $31.6 billion in 2022."
+
+
+SECRET = "test-vector-store-key-0123456789"
+CLUSTER = "https://cluster.example.test:6333/collections/pages/points/query"
+
+
+class TimingOutDoc(FakeDoc):
+    """A doc agent whose vector search times out, as the Qdrant client reports it: the error
+    holds the HTTP request, with the service's address and its key among the headers."""
+
+    def answer(self, question: str, avoid: str | None = None) -> AgentAnswer:
+        request = httpx.Request("POST", CLUSTER, headers={"api-key": SECRET})
+        raise ResponseHandlingException(httpx.ReadTimeout(f"timed out: {CLUSTER}", request=request))
+
+
+def test_a_failed_node_s_error_travels_as_text_without_its_request(tmp_path: Path) -> None:
+    trace = TraceWriter(tmp_path / "t.jsonl")
+    components = parts(["doc"])
+    components.doc = TimingOutDoc(answer("unused [1]."))
+    events: list[dict[str, Any]] = []
+
+    with pytest.raises(ResponseHandlingException):
+        events.extend(Copilot(components, trace=trace).stream("Risks at Netflix?", thread_id="t"))
+
+    (ended,) = [event for event in events if event["type"] == "end" and event["node"] == "doc"]
+    assert ended["error"] == "ResponseHandlingException"
+    assert events[-1] == events[-1] | {"type": "error", "error": "ResponseHandlingException"}
+    sent = json.dumps(jsonable_encoder(events)) + trace.path.read_text(encoding="utf-8")
+    assert SECRET not in sent
+    assert "cluster.example.test" not in sent
 
 
 def test_rows_without_their_analysis_are_shown_unless_the_run_is_strict() -> None:
