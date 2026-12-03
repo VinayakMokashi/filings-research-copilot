@@ -15,6 +15,21 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-04 · Maintenance · The schedules kept on past GitHub's 60 days
+- **Goal:** keep the weekly run and the canary going through quiet months. GitHub turns off a public repository's scheduled workflows after 60 days without activity in it, and the last commit to `main` was on 3 December.
+- **Done:**
+  - `keepalive.yml` ("Keep the schedules on", #158) enables the weekly run, the canary and itself again through the API on the 1st and the 15th of each month, which starts the 60 days again.
+  - It enables the workflows that are on and those GitHub turned off for inactivity. One turned off by hand stays off, such as the canary when the bandit is off.
+  - Its job holds `actions: write` alone. Three tests check that it names every scheduled workflow, holds no more than that permission, and enables nothing turned off by hand.
+  - The nightly runbook has a new section, [When GitHub turns the schedules off](runbooks/nightly-eval.md#when-github-turns-the-schedules-off).
+- **Commands:** `gh workflow run keepalive.yml`; `gh workflow list --all`.
+- **Results:**
+  - CI passed on the pull request and on `main` (`b8c16a2`). The deploy was skipped, since the images didn't change.
+  - The first run, by hand, enabled all three again (Actions run 47184155983).
+- **Problems and fixes:** strict mypy refused the test's lookup of the key `on` on a `dict[str, Any]` (YAML 1.1 reads that key as true). The parsed workflow is now typed with keys of any type.
+- **Decisions:** the owner approved merging Dependabot's pull requests once they are reviewed, without asking each time. [ADR-0034 is amended](decisions/0034-nightly-evaluation.md#amendment-4-december-2026-kept-on-past-githubs-60-days).
+- **Next:** the weekly run of 6 December, the first scored by the fixed judge, sets the new baseline.
+
 ### 2026-12-03 · Maintenance · A whole-project review, and its fixes
 - **Goal:** review every part of the finished project (the code, the live service and every published figure), then fix what the owner approved.
 - **Done:**
