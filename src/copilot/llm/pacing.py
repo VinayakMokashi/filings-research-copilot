@@ -9,14 +9,17 @@ minute waits 30 seconds; a short rewrite waits the fixed pause. It also retries 
 rate-limited call after a growing pause, and a call whose JSON reply the provider refused
 (`LLMError.invalid_reply`), and adds up the latency and tokens of the calls it makes, in
 all and by model, so a run can report what it cost. A run's spent budget
-(`BudgetSpentError`) is never retried: no wait lifts it. Interactive use asks for one attempt: a
-quick fallback or apology beats minutes of waiting for a quota. The counts are kept under a
-lock, since the brief crew's writers share a client across threads.
+(`BudgetSpentError`) is never retried: no wait lifts it. Nor is any other failure, such as
+a bad key or request. Interactive use asks for one attempt: a quick fallback or apology
+beats minutes of waiting for a quota. A refused JSON reply is the exception: it is the
+model's slip on one call, so even then it is tried once more, at once. The counts are kept
+under a lock, since the brief crew's writers share a client across threads.
 """
 
 from __future__ import annotations
 
 import asyncio
+import itertools
 import threading
 import time
 from collections.abc import Sequence
@@ -28,9 +31,20 @@ ATTEMPTS = 4
 RETRY_PAUSE_S = 30.0
 
 
-def _retryable(exc: LLMError, attempt: int, attempts: int) -> bool:
-    limited = exc.rate_limited and not isinstance(exc, BudgetSpentError)
-    return (limited or exc.invalid_reply) and attempt < attempts
+def _retry_pause(exc: LLMError, attempt: int, attempts: int) -> float | None:
+    """Seconds to wait before trying a failed call again, or None to give up.
+
+    A rate limit, or a reply the provider refused as JSON that doesn't parse, is tried up to
+    `attempts` times, after a growing pause. With one attempt (interactive use), the refused
+    reply still gets one more try, at once. Nothing else is tried again.
+    """
+    if isinstance(exc, BudgetSpentError) or not (exc.rate_limited or exc.invalid_reply):
+        return None
+    if attempt < attempts:
+        return RETRY_PAUSE_S * attempt
+    if exc.invalid_reply and attempt == 1:
+        return 0.0
+    return None
 
 
 class PacedLLM:
@@ -87,16 +101,18 @@ class PacedLLM:
         max_tokens: int | None = None,
         **extra: Any,
     ) -> LLMResponse:
-        for attempt in range(1, self._attempts + 1):
+        for attempt in itertools.count(1):
             try:
                 response = self._client.complete(
                     messages, role=role, temperature=temperature, max_tokens=max_tokens, **extra
                 )
                 break
             except LLMError as exc:
-                if not _retryable(exc, attempt, self._attempts):
+                wait = _retry_pause(exc, attempt, self._attempts)
+                if wait is None:
                     raise
-                time.sleep(RETRY_PAUSE_S * attempt)
+                if wait:
+                    time.sleep(wait)
         self._count(response)
         if pause := self.pause_after(response):
             time.sleep(pause)
@@ -111,16 +127,18 @@ class PacedLLM:
         max_tokens: int | None = None,
         **extra: Any,
     ) -> LLMResponse:
-        for attempt in range(1, self._attempts + 1):
+        for attempt in itertools.count(1):
             try:
                 response = await self._client.acomplete(
                     messages, role=role, temperature=temperature, max_tokens=max_tokens, **extra
                 )
                 break
             except LLMError as exc:
-                if not _retryable(exc, attempt, self._attempts):
+                wait = _retry_pause(exc, attempt, self._attempts)
+                if wait is None:
                     raise
-                await asyncio.sleep(RETRY_PAUSE_S * attempt)
+                if wait:
+                    await asyncio.sleep(wait)
         self._count(response)
         if pause := self.pause_after(response):
             await asyncio.sleep(pause)
