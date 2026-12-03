@@ -514,6 +514,40 @@ def test_a_strict_run_stops_on_an_unreadable_check() -> None:
     assert raised.value.invalid_reply
 
 
+OFF_SCHEMA = [
+    json.dumps({"sentences": [{"n": 1, "supported": True, "supporting": None}]}),
+    json.dumps({"sentences": [{"n": 1, "supported": "partially", "supporting": [1]}]}),
+    "The sentence is supported by source [1].",
+    '{"sentences": [{"n": 1, "supported": true, "supp',
+]
+
+
+@pytest.mark.parametrize(
+    "reply", OFF_SCHEMA, ids=["supporting null", "supported partially", "prose", "cut short"]
+)
+def test_a_check_reply_off_the_schema_lets_the_answer_pass_unchecked(reply: str) -> None:
+    writer = FakeLLM([])
+    pilot = copilot(["doc"], checker=FakeLLM([reply]), writer=writer)
+
+    events = list(pilot.stream("What risks does Netflix name?", thread_id="t"))
+
+    noted = [e["event"] for e in events if e["type"] == "event" and e["node"] == "validate"]
+    assert noted == ["unreadable"]
+    assert writer.calls == []
+    assert events[-1]["answered"] is True
+    assert events[-1]["text"] == "Netflix names intense competition as a risk [1]."
+    assert events[-1]["validation"] == {"checked": False}
+
+
+def test_a_strict_run_stops_on_a_check_reply_off_the_schema() -> None:
+    pilot = copilot(["doc"], checker=FakeLLM([OFF_SCHEMA[0]]), writer=FakeLLM([]), strict=True)
+
+    with pytest.raises(LLMError) as raised:
+        pilot.ask("What risks does Netflix name?", thread_id="t")
+
+    assert raised.value.invalid_reply
+
+
 def test_data_answers_and_refusals_are_not_checked() -> None:
     checker = FakeLLM([])
     pilot = copilot(["data", "doc"], checker=checker, writer=FakeLLM([]))

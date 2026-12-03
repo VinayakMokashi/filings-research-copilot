@@ -41,6 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from copilot.agents.validator import check_answer, passes, trim
 from copilot.answer.context import Source
 from copilot.answer.generate import Answer, citations
+from copilot.eval.faithfulness import Faithfulness
 from copilot.llm import LLMClient, LLMError, Message, ModelRole, system, user
 from copilot.llm.parsing import json_object
 
@@ -301,12 +302,25 @@ def _quiet(*_: Any, **__: Any) -> None:
     return None
 
 
+def critique(checker: LLMClient, answer: Answer) -> Faithfulness:
+    """The critic's verdict on `answer`. A reply that isn't the check's JSON, even one that
+    parses, raises LLMError as an unreadable reply (`invalid_reply`), as the provider's own
+    refusal of a reply does: the text then passes unchecked, rather than being cut as if
+    the check had found nothing in it supported."""
+    verdict = check_answer(checker, answer)
+    if verdict.error is not None:
+        reason = f"The checker's reply doesn't fit the check: {verdict.error}"
+        raise LLMError(reason[:300], invalid_reply=True)
+    return verdict
+
+
 class BriefCrew:
     """Plans, writes, checks and edits a brief; see the module docstring.
 
     `planner` and `editor` call the `strong` role; `checker` the validator's `small` role
-    (without it, sections and the summary pass unchecked). `strict=True` lets a
-    rate-limited call stop the brief, for batch runs that resume later.
+    (without it, sections and the summary pass unchecked, as they do when its call fails or
+    its reply can't be read). `strict=True` lets a rate-limited call stop the brief, for
+    batch runs that resume later.
     """
 
     def __init__(
@@ -391,7 +405,7 @@ class BriefCrew:
         if self.checker is None or not answer.answerable or not answer.text.strip():
             return Section(plan, answer)
         try:
-            verdict = check_answer(self.checker, answer)
+            verdict = critique(self.checker, answer)
         except LLMError as exc:
             if self.strict and exc.rate_limited:
                 raise
@@ -435,7 +449,7 @@ class BriefCrew:
             return text, []
         draft = Answer(request, True, text, "", list(sources), citations(text))
         try:
-            verdict = check_answer(self.checker, draft)
+            verdict = critique(self.checker, draft)
         except LLMError as exc:
             if self.strict and exc.rate_limited:
                 raise

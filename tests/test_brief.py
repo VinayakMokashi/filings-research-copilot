@@ -173,6 +173,28 @@ def test_the_crew_writes_checked_sections_and_a_summary_with_one_source_list() -
     assert [name for name, _ in events] == ["plan", "section", "section", "edit"]
 
 
+def test_a_critic_reply_off_the_schema_leaves_sections_and_summary_unchecked() -> None:
+    summary = "Revenue was $10.0 billion [1]. Litigation is a risk [3]."
+    llm = planner_and_editor(PLAN, summary)
+    off = json.dumps({"sentences": [{"n": 1, "supported": True, "supporting": None}]})
+    crew = brief.BriefCrew(
+        Specialist({"Acme risks 2022?": RISKS}),
+        Specialist({"Acme revenue 2022?": RESULTS}),
+        llm,
+        llm,
+        FakeLLM(lambda messages, role: off),
+        workers=1,
+    )
+
+    result = crew.run("Write a brief on Acme's 2022.")
+
+    assert [s.answered for s in result.sections] == [True, True]
+    assert [s.dropped for s in result.sections] == [[], []]
+    errors = [s.error or "" for s in result.sections]
+    assert all(error.startswith("unchecked: The checker's reply") for error in errors)
+    assert (result.summary, result.summary_dropped) == (summary, [])
+
+
 def test_a_section_without_support_is_named_as_not_covered() -> None:
     unanswerable = Answer("Acme risks 2022?", False, "", "the risk factors", [], [])
     crew = brief.BriefCrew(
