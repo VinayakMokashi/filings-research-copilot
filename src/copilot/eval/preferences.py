@@ -6,9 +6,11 @@ preference format, and its source, labeller and ids go to a metadata line beside
 
 - **The prompt** is the answer prompt the copilot used: its instructions, the numbered
   sources, and the question as read. The doc agent and the hybrid each have their own
-  (`copilot.answer.generate`, `copilot.answer.hybrid_v2`). When the two answers were
-  written from different sources, or their sources weren't kept (an answer from the
-  cache), the prompt is the question alone, and the metadata says so.
+  (`copilot.answer.generate`, `copilot.answer.hybrid_v2`), and the hybrid uses its own
+  only on its split path: on its doc path the doc agent writes the answer. When the two
+  answers were written from different sources, their sources weren't kept (an answer from
+  the cache), or a hybrid answer doesn't say its path, the prompt is the question alone,
+  and the metadata says so.
 - **The answers** are the texts readers saw, after the calculator filled in the figures.
 
 Three sources:
@@ -22,7 +24,7 @@ Three sources:
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import product
 from typing import Any
@@ -36,6 +38,8 @@ READER = "a reader"
 READERS = "readers' ratings"
 VALIDATOR = "the validator's model"
 MAX_PAIRS_A_QUESTION = 10  # opposite ratings of one question make at most this many pairs
+
+PromptBuilder = Callable[[str, Sequence[Source]], list[Message]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,15 +87,28 @@ def _shown(sources: Sequence[Source]) -> list[tuple[int, str, int]]:
     return [(source.number, source.doc_name, source.page) for source in sources]
 
 
+def _writer(kind: str | None, path: str | None) -> PromptBuilder | None:
+    """The answer prompt an answer was written under: the doc agent's for its answers and
+    for the hybrid's doc path (a question about one filing, which the doc agent answers),
+    the hybrid's own for its split path; None when that isn't known."""
+    if kind == "doc" or (kind == "hybrid" and path == "doc"):
+        return generate.answer_messages
+    if kind == "hybrid" and path == "split":
+        return hybrid_v2.answer_messages
+    return None
+
+
 def prompt_for(
     question: str, kind: str | None, *exchanges: Mapping[str, Any]
 ) -> tuple[list[Message], str]:
-    """The answer prompt behind the exchanges' answers, when they share their sources;
-    otherwise the question alone."""
+    """The answer prompt behind the exchanges' answers, when they share their sources and
+    the path that wrote them (`path`, for a hybrid answer) is known; otherwise the question
+    alone."""
     sources = [_sources(exchange) for exchange in exchanges]
     same = bool(sources[0]) and all(_shown(s) == _shown(sources[0]) for s in sources)
-    if same and kind in ("doc", "hybrid"):
-        build = generate.answer_messages if kind == "doc" else hybrid_v2.answer_messages
+    paths = {exchange.get("path") for exchange in exchanges}
+    build = _writer(kind, paths.pop() if len(paths) == 1 else None)
+    if same and build is not None:
         return build(question, sources[0]), "sources"
     return [user(question)], "question"
 

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from copilot.answer import generate
 from copilot.eval.preferences import (
     MAX_PAIRS_A_QUESTION,
     VALIDATOR,
@@ -14,7 +15,7 @@ from copilot.eval.preferences import (
     retry_pairs,
     run_validator_pairs,
 )
-from copilot.llm import assistant
+from copilot.llm import assistant, user
 
 QUESTION = "What did Acme spend on new plants in fiscal 2022?"
 SOURCE = {
@@ -88,18 +89,21 @@ def test_answers_from_different_sources_keep_only_the_question() -> None:
     assert pair.prompt == [{"role": "user", "content": QUESTION}]
 
 
-def test_a_hybrid_answer_gets_the_hybrids_prompt() -> None:
-    picks = [
-        {
-            "chosen": "first",
-            "first": exchange("r1", GOOD, kind="hybrid"),
-            "second": exchange("r2", BAD, kind="hybrid"),
-        }
-    ]
+def test_a_hybrid_answer_gets_the_prompt_of_the_path_that_wrote_it() -> None:
+    def pick(**fields: Any) -> list[dict[str, Any]]:
+        first, second = exchange("r1", GOOD, **fields), exchange("r2", BAD, **fields)
+        return [{"chosen": "first", "first": first, "second": second}]
 
-    (pair,) = retry_pairs(picks)
+    (split,) = retry_pairs(pick(kind="hybrid", path="split"))
+    (one_filing,) = retry_pairs(pick(kind="hybrid", path="doc"))  # the doc agent wrote it
+    (unknown,) = retry_pairs(pick(kind="hybrid"))  # an exchange that doesn't say
 
-    assert "Facts database" in pair.prompt[0]["content"]  # the hybrid's own instructions
+    assert "Facts database" in split.prompt[0]["content"]  # the hybrid's own instructions
+    assert one_filing.prompt[0]["content"] == generate.SYSTEM_PROMPT
+    assert (unknown.prompt_kind, unknown.prompt) == ("question", [user(QUESTION)])
+    answers = {"q1": exchange("q1", GOOD, kind="hybrid", path="doc", revisions=1)}
+    (revised,) = run_validator_pairs(answers, {"q1": {"text": BAD}}, {"q1": QUESTION})
+    assert revised.prompt[0]["content"] == generate.SYSTEM_PROMPT
 
 
 def test_opposite_ratings_of_one_question_make_pairs_up_to_a_cap() -> None:
