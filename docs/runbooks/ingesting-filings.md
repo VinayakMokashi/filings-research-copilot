@@ -86,7 +86,7 @@ gcloud pubsub topics publish ingest --project=filings-research-copilot --message
   "company": "Acme", "doc_type": "10k", "doc_period": 2024}'
 ```
 
-**Acknowledgements.** The worker answers 204 when the filing is indexed. It answers 400 for a request it can't read and 500 for a failure on the way; Pub/Sub retries both with backoff. After five attempts a message moves to `ingest-dead-letter`, and an alert says so. Indexing is idempotent: chunk ids come from their content, so a retried or repeated request adds nothing.
+**Acknowledgements.** The worker answers 204 when the filing is indexed. It answers 400 for a request it can't read and 500 for a failure on the way; Pub/Sub retries both with backoff. Deliveries retry thirty times, from a minute apart, so filings published together wait their turn; after the thirtieth attempt a message moves to `ingest-dead-letter`, where it waits 31 days, and an alert says so for each one. Indexing is idempotent: chunk ids come from their content, so a retried or repeated request adds nothing.
 
 **Offline models.** The worker loads its models from the image (`HF_HUB_OFFLINE=1`), including bge-small's tokenizer for page windows. That tokenizer gave the same token spans as the Hub's on 120 of 120 corpus pages, so the chunk ids match the index's.
 
