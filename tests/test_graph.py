@@ -23,10 +23,10 @@ from copilot.agents.router import Route, RouteDecision
 from copilot.agents.runner import Copilot, TraceWriter
 from copilot.answer.agent import AgentAnswer, Retrieval
 from copilot.answer.context import Source
-from copilot.answer.generate import Answer
+from copilot.answer.generate import Answer, build_answer
 from copilot.answer.hybrid import DATABASE, DATABASE_LABEL, HybridAnswer
 from copilot.config import Settings
-from copilot.llm import FakeLLM, LLMClient, LLMError, Message, ModelRole
+from copilot.llm import FakeLLM, LLMClient, LLMError, LLMResponse, Message, ModelRole
 from copilot.llm.pacing import PacedLLM
 from copilot.retrieval.query import CompanyMatcher
 from copilot.sql.tool import DataAnswer
@@ -258,6 +258,48 @@ def test_a_refusal_says_what_is_missing() -> None:
     assert response["answered"] is False
     assert "Missing: the risk factors" in response["text"]
     assert response["citations"] == []
+    assert response["error"] is None
+
+
+def unwritten(text: str, sources: Sequence[Source] = (PAGE,)) -> Answer:
+    """The writer's answer to a reply that is JSON but off the answer's schema, as
+    `build_answer` makes it: unanswerable and empty, with the error recorded."""
+    reply = {"answerable": True, "answer": text, "calculations": [], "missing": None}
+    return build_answer("q", sources, LLMResponse(json.dumps(reply), "strong", "fake/strong", 0.0))
+
+
+def test_a_writer_reply_off_the_schema_asks_again_instead_of_refusing() -> None:
+    doc = FakeDoc(unwritten("Netflix names intense competition as a risk [1]."))
+    checker = FakeLLM([])
+
+    response = copilot(["doc"], doc=doc, checker=checker, writer=FakeLLM([])).ask(
+        "What risks does Netflix name?", thread_id="t"
+    )
+
+    assert response["answered"] is False
+    assert response["text"].startswith("The answer couldn't be written this time")
+    assert "don't contain the answer" not in response["text"]
+    assert (response["missing"], response["citations"]) == ("", [])
+    assert response["error"] == "the writer's reply couldn't be read as an answer"
+    assert checker.calls == []
+
+
+def test_a_hybrid_whose_writer_reply_is_unreadable_still_shows_its_figures() -> None:
+    class Unwritten(FakeHybrid):
+        def answer(self, question: str) -> HybridAnswer:
+            found = super().answer(question)
+            return HybridAnswer(unwritten("Revenue rose [1]."), found.data, found.retrieval)
+
+    components = parts(["hybrid"])
+    components.hybrid = Unwritten()
+
+    response = Copilot(components).ask("How did Netflix's revenue move, and why?", thread_id="t")
+
+    assert response["answered"] is False
+    assert response["text"].startswith("The answer couldn't be written this time")
+    assert response["sql"] == SQL
+    assert response["table"]["rows"] == [[2022, 31_615_550_000]]
+    assert response["error"]
 
 
 def test_small_talk_uses_the_small_role_and_knows_the_companies() -> None:

@@ -210,6 +210,11 @@ DECLINE_REPLY = (
     "investment advice, predict prices or help with tasks outside the filings."
 )
 QUOTA_REPLY = "The language model's free quota is used up for now. Please try again later."
+UNWRITTEN_REPLY = (
+    "The answer couldn't be written this time: the language model's reply wasn't in the form "
+    "asked for. Please ask again."
+)
+UNWRITTEN = "the writer's reply couldn't be read as an answer"  # the response's `error`
 TABLE_ROWS = 50  # rows of a query result a response carries, for a table or a chart
 SMALLTALK_PROMPT = (
     "You are the research assistant of a copilot for public-company filings. It answers "
@@ -352,6 +357,8 @@ def to_draft(result: dict[str, Any]) -> dict[str, Any]:
         }
     if kind in ("doc", "hybrid") and "answer" in result:
         answer = result["answer"]
+        if answer.get("error") and not answer["answerable"]:
+            return _unwritten(kind, result.get("data"))
         database = any(c["doc_name"] == DATABASE for c in answer["citations"])
         return {
             "kind": kind,
@@ -405,6 +412,23 @@ def _refusal(missing: str) -> str:
     if missing:
         return f"The filings I searched don't contain the answer. Missing: {missing}"
     return "The filings I searched don't contain the answer."
+
+
+def _unwritten(kind: str, data: dict[str, Any] | None) -> dict[str, Any]:
+    """The draft when the writer's reply couldn't be read as an answer: a request to ask
+    again, with the error noted, never a claim that the filings lack the answer. A query
+    result the hybrid already holds still shows."""
+    found = data if data and data.get("status") == "ok" and data.get("rows") else None
+    return {
+        "kind": kind,
+        "text": UNWRITTEN_REPLY,
+        "answered": False,
+        "missing": "",
+        "citations": [],
+        "sql": found.get("sql") if found else None,
+        **_table(found),
+        "error": UNWRITTEN,
+    }
 
 
 # ---------------------------------------------------------------------------------------
@@ -734,6 +758,7 @@ def build_graph(
                 for key, value in state.get("validation", {}).items()
                 if key in ("checked", "faithful", "refused", "revisions", "unverified")
             },
+            "error": draft.get("error"),  # None, or why no answer could be written
         }
         turn: Turn = {
             "question": state["question"],
