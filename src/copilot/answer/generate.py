@@ -139,7 +139,7 @@ _FALL = re.compile(
     re.IGNORECASE,
 )
 _SCALE_AFTER = re.compile(r"\s*(?:thousand|million|billion|trillion)\b", re.IGNORECASE)
-_SENTENCE_END = re.compile(r"[.!?](?:\[\d+\])*\s+(?=[A-Z])")
+_SENTENCE_END = re.compile(r"[.!?](?:\[\d+(?:\s*,\s*\d+)*\])*\s+(?=[A-Z])")
 _LOOKBACK = 160  # characters before a placeholder searched for the model's own copy of it
 _TOLERANCE = 0.005
 
@@ -307,7 +307,8 @@ def build_answer(question: str, sources: Sequence[Source], response: LLMResponse
     calculations = run_all([(c.id, c.expression, c.decimals) for c in draft.calculations])
     # The facts database's source (page -1, not a filing's page) gives values in dollars.
     raw = [number for source in sources if source.page < 0 for number in numbers_in(source.text)]
-    text = normalise_citations(fill(draft.answer, calculations, raw))
+    # Citations as [n] first, so that fill sees where each sentence ends.
+    text = fill(normalise_citations(draft.answer), calculations, raw)
     numbers = {source.number for source in sources}
     cited = citations(text)
     return Answer(
