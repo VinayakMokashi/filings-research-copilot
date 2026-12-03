@@ -38,7 +38,7 @@ On the laptop, against a local API (`poe api` on port 8010): `uv run poe canary 
 
 - **The day's spend:** `quotas/<day>.bandit_usd` in the Firestore console, or the API's logs: `gcloud logging read 'jsonPayload.event="llm.spend"' --format="value(jsonPayload.label,jsonPayload.cost_usd)"` with the `frc` configuration.
 - **What it has learned:** `bandit/answer-arms` in the Firestore console: `count_<arm>` and `sum_<arm>` (arms with `-` written as `_`).
-- **The canary's days:** `canary/history.jsonl` on the `eval-history` branch, a line a day. `curl -s https://raw.githubusercontent.com/VinayakMokashi/filings-research-copilot/eval-history/canary/history.jsonl`.
+- **The canary's days:** `canary/history.jsonl` on the `eval-history` branch, a line a day. `curl -s https://raw.githubusercontent.com/VinayakMokashi/filings-research-copilot/eval-history/canary/history.jsonl`. A day keeps `api_commit`, the commit the live API ran, read from its `/health` after the questions, beside `commit`, the checkout that asked. The days to 3 December 2026 have `commit` alone, which says nothing about the code that answered.
 
 ## A day with no canary
 

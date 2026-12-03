@@ -65,7 +65,7 @@ It can't change IAM, the budget or the network.
 |---|---|
 | The pool, the provider and its condition | `infra/terraform/bootstrap/iam.tf` |
 | The deployer account and its roles | Same file |
-| The workflow side: `permissions: id-token: write` and `google-github-actions/auth` | The deploy workflow (step 8.6) |
+| The workflow side: `permissions: id-token: write` and `google-github-actions/auth` | The deploy workflow (step 8.6), the nightly evaluation and the canary, each granting it to the one job that signs in |
 | The repository's variables (`GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`) | Set from the bootstrap's outputs ([runbook](../runbooks/deploy.md)) |
 
 ## How we check it
@@ -80,6 +80,7 @@ The repository holds no Google Cloud credential, which the full-history secret s
 ## Pitfalls we hit
 
 - **The token has to be asked for.** A job without `permissions: id-token: write` gets no OIDC token, and the auth step fails with a message about the missing request token.
+- **Permissions granted to the whole workflow.** The canary, the nightly evaluation and the deploy first granted `id-token: write`, with `contents: write` and `issues: write`, to every job in the workflow, so any job, the canary's planning job among them, could mint a token. Since 3 December 2026 each workflow grants `contents: read` by default, and only the job that signs in asks for more; a test keeps it so. The eval-history checkouts also keep no credentials now, and only the push gets the job's token.
 - **The condition and the binding must agree.** Each service account binding names a `principalSet` by a mapped attribute (`attribute.job_workflow_ref/<owner>/<repo>/.github/workflows/<file>@refs/heads/main`). The attribute has to be in the mapping, or no token ever matches.
 - **A reusable workflow's identity is its own file.** `deploy.yml` runs from `ci.yml` as a reusable workflow, and its job's `job_workflow_ref` names `deploy.yml`, so that is the file the deployer's binding names.
 

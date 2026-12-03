@@ -33,7 +33,7 @@ The laptop has no GPU and the hosting is free-tier, so images should stay small 
 5. **`$PORT` when set,** as Cloud Run sets it; the defaults are 8000, 8501 and 8001.
 6. **Health checks** for Compose: the API's `/ready`, so the UI and MCP server start only once the API can answer; Streamlit's own health endpoint; a TCP check for the MCP server.
 7. **DNS-rebinding protection on the MCP server's HTTP transport.** The SDK switches it on only when the server binds to localhost, and in a container it binds to every interface, so the server sets it itself: a request must name this machine, or a host given with `--allowed-host`.
-8. **CI builds both images on every pull request** and checks that they run as a non-root user, that the code imports and that the Compose file parses.
+8. **CI builds both images on every pull request** and checks that they run as a non-root user, that the code imports and that the Compose file parses. (Since 3 December 2026 it also runs the UI's script inside the UI image, headless with Streamlit's `AppTest` and no API to reach, and fails unless the page renders its title without an exception: the unit tests run with every dependency installed, so an import the UI image lacks would otherwise reach every visitor.)
 
 ## Evidence
 

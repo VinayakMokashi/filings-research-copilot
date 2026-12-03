@@ -159,18 +159,23 @@ Setting `GCP_PROJECT_ID` switches deploys on. Until then CI skips them.
 
 ## How a release happens
 
-[ADR-0032](../decisions/0032-continuous-deployment.md) sets out the design. On a push to `main` that changes what the images hold, CI's deploy job waits for every check, then runs the [Deploy workflow](../../.github/workflows/deploy.yml). "What the images hold" means `src/`, the Dockerfile, the lock, the router's examples, the results the UI shows, or `infra/data-bundle.json`.
+[ADR-0032](../decisions/0032-continuous-deployment.md) sets out the design. On a push to `main` that changes what the images hold since the last deploy that succeeded, CI's deploy job waits for every check, then runs the [Deploy workflow](../../.github/workflows/deploy.yml). "What the images hold" means `src/`, the Dockerfile, `.dockerignore`, `pyproject.toml`, the lock, the router's examples, the results the UI shows, `data/reference/companies.csv` and `facts_descriptions.json`, or `infra/data-bundle.json` (`scripts/deploy_changes.py`).
 
-1. **Access.** GitHub's OIDC token becomes an hour of `github-deployer`'s access. No key exists anywhere.
-2. **Data.** The data bundle named in `infra/data-bundle.json` is fetched, and its SHA-256 is checked.
-3. **Images.** `api` and `mcp` are built with the bundle, `ui` without it. Each is tagged with the commit and pushed.
+- **Against the last deploy.** The push is compared with the commit of the newest `production` deployment that succeeded, not with the commit before the push. So a change whose own run never deployed (replaced while it waited, failed checks, a rolled-back deploy) goes out with the next push, whatever that push changed. When GitHub can't say, the push deploys.
+- **One at a time.** On `main` a CI run never cancels the one in progress, so a rollout is never cut off. A newer push replaces a run that is still waiting, and its change deploys with the newer one.
+
+1. **Access.** GitHub's OIDC token becomes an hour of `github-deployer`'s access. No key exists anywhere, and only the deploy job may ask for the token.
+2. **The live commit.** Before anything is built, the deploy asks the live API which commit it runs (`/health`) and stops unless this commit holds it: a re-run keeps its run's commit, so re-running an old run would put older code live, and its smoke test would still pass. Deploy `main`'s latest commit instead. When the API can't say (it's down, or its commit isn't in the history), the deploy goes ahead with a warning, so a fix can always be deployed.
+3. **Data.** The data bundle named in `infra/data-bundle.json` is fetched, and its SHA-256 is checked.
+4. **Images.** `api` and `mcp` are built with the bundle, `ui` without it. Each is tagged with the commit and pushed.
    - **A start check:** the new API image is started on the runner, with its state in memory, and must answer `/health` before any revision rolls out. A file missing from the image stops the release here. The build loads the image into the runner's Docker as it pushes, so the check downloads nothing from the registry, whose egress is billed.
-4. **Rollout.** `api`, then `mcp`, then `ui` get a new revision, which takes all their traffic. Each service's previous revision is noted first.
-5. **Smoke tests:**
+5. **Rollout.** `api`, then `mcp`, the worker and `ui` get a new revision, which takes all their traffic. Each service's traffic is noted first: the revisions serving it and their shares (`scripts/traffic_split.py`).
+6. **Smoke tests:**
    - the private API reports this commit at `/health` and passes `/ready`;
+   - the worker reports this commit;
    - the MCP server answers an MCP `initialize`;
-   - the UI's health endpoint answers.
-6. **Rollback.** If anything fails after the rollout, every service's traffic goes back to the revision it replaced.
+   - the UI's health endpoint answers, and so does the page an idle tab goes to.
+7. **Rollback.** If anything fails once the rollout has begun, or the run is cancelled (by hand, or at the job's 60-minute limit), each service's traffic goes back to exactly the revisions and shares that served it before, service by service. A service that can't be moved back doesn't stop the others; the step then fails and names it, to move by hand ([below](#roll-back-by-hand)).
 
 To deploy without such a change, run it by hand: Actions → Deploy → Run workflow, on `main`.
 
