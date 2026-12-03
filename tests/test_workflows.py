@@ -1,8 +1,9 @@
 """The workflows' wiring, and the small scripts they run on the runner's own Python.
 
-Workflows can't run offline, so these tests read them as data: what the deploy rolls back
-to and when, and whether every step output a workflow reads is one a step writes. The
-scripts the workflows call are tested as functions, on invented descriptions and commits.
+Workflows can't run offline, so these tests read them as data: which jobs may mint an
+identity token and where the job's own token goes, what the deploy rolls back to and when,
+and whether every step output a workflow reads is one a step writes. The scripts the
+workflows call are tested as functions, on invented descriptions, deployments and commits.
 """
 
 from __future__ import annotations
@@ -10,7 +11,8 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-from collections.abc import Iterator
+import subprocess
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -303,3 +305,150 @@ def test_every_curl_option_is_one_curl_knows_with_its_value(name: str) -> None:
                 assert word in CURL_OPTIONS, f"{name}: {line.strip()}"
                 if CURL_OPTIONS[word]:
                     assert re.fullmatch(r"\d+", words[index + 1]), f"{name}: {line.strip()}"
+
+
+# --- What a push to main deploys --------------------------------------------------------
+
+Fetch = Callable[[str], Any]
+
+
+def deployment(number: int, sha: str, day: int) -> dict[str, Any]:
+    """A deployment as GitHub's REST API lists it."""
+    created = f"2026-12-{day:02d}T10:00:00Z"
+    return {"id": number, "sha": sha, "environment": "production", "created_at": created}
+
+
+def github(
+    deployments: list[dict[str, Any]], states: dict[int, list[str]]
+) -> tuple[Fetch, list[str]]:
+    """A stand-in for GitHub's API: the deployments, and each one's statuses."""
+    asked: list[str] = []
+
+    def fetch(path: str) -> Any:
+        asked.append(path)
+        if path.endswith("/statuses"):
+            number = int(path.split("/deployments/")[1].split("/")[0])
+            return [{"state": state} for state in states[number]]
+        return deployments
+
+    return fetch, asked
+
+
+A, B, C = "a" * 40, "b" * 40, "c" * 40
+
+
+def test_the_last_deploy_is_the_newest_production_deployment_that_succeeded() -> None:
+    module = script("deploy_changes")
+    deployments = [deployment(3, C, 3), deployment(1, A, 1), deployment(2, B, 2)]
+    fetch, asked = github(
+        deployments,
+        {3: ["failure", "in_progress", "queued"], 2: ["inactive", "success", "queued"], 1: []},
+    )
+    none_succeeded, _ = github(deployments, {3: ["failure"], 2: ["error"], 1: ["queued"]})
+
+    assert module.last_deployed(fetch, "owner/repo") == B
+    assert asked == [
+        "/repos/owner/repo/deployments?environment=production&per_page=30",
+        "/repos/owner/repo/deployments/3/statuses",
+        "/repos/owner/repo/deployments/2/statuses",
+    ]
+    assert module.last_deployed(none_succeeded, "owner/repo") is None
+    assert module.last_deployed(github([], {})[0], "owner/repo") is None
+
+
+@pytest.mark.parametrize(
+    ("base", "paths", "deploy"),
+    [
+        (None, ["docs/README.md"], True),  # no deploy found
+        (B, None, True),  # the last deploy's commit isn't in the history
+        (B, ["docs/eval/nightly.md", "README.md", "tests/test_api.py", "scripts/ask.py"], False),
+        (B, ["docs/eval/nightly.md", "src/copilot/api/app.py"], True),
+        (B, ["uv.lock"], True),
+        (B, ["infra/data-bundle.json"], True),
+        (B, ["eval/results/copilot/dev/summary.json"], True),
+        (B, ["eval/labels/answer-correctness.jsonl"], False),
+    ],
+)
+def test_a_push_deploys_when_what_the_images_hold_changed(
+    base: str | None, paths: list[str] | None, deploy: bool
+) -> None:
+    compared: list[tuple[str, str]] = []
+
+    def changed(old: str, new: str) -> list[str] | None:
+        compared.append((old, new))
+        return paths
+
+    assert script("deploy_changes").decide(base, C, changed)[0] is deploy
+    assert compared == ([] if base is None else [(base, C)])
+
+
+def git(repo: Path, *args: str) -> str:
+    command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+    command += ["-c", "commit.gpgsign=false", *args]
+    return subprocess.run(command, cwd=repo, capture_output=True, text=True, check=True).stdout
+
+
+def commit(repo: Path, files: dict[str, str]) -> str:
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    git(repo, "add", "--all")
+    git(repo, "commit", "-q", "-m", "change")
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def test_a_change_whose_run_never_deployed_is_deployed_with_the_next_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = script("deploy_changes")
+    git(tmp_path, "init", "-q", "-b", "main")
+    deployed = commit(tmp_path, {"src/app.py": "one\n", "docs/notes.md": "one\n"})
+    cancelled = commit(tmp_path, {"src/app.py": "two\n"})  # its run waited and was replaced
+    pushed = commit(tmp_path, {"docs/notes.md": "two\n"})
+    git(tmp_path, "mv", "src/app.py", "docs/app.py")
+    git(tmp_path, "commit", "-q", "-m", "move")
+    moved = git(tmp_path, "rev-parse", "HEAD").strip()
+    monkeypatch.chdir(tmp_path)
+
+    # The commit before the push alone would say nothing the images hold changed
+    assert module.decide(cancelled, pushed, module.changed_paths)[0] is False
+    assert module.decide(deployed, pushed, module.changed_paths)[0] is True
+    assert module.changed_paths(deployed, pushed) == ["docs/notes.md", "src/app.py"]
+    # A file moved out of src/ is a change to what the images hold
+    assert module.changed_paths(pushed, moved) == ["docs/app.py", "src/app.py"]
+    assert module.changed_paths("f" * 40, pushed) is None
+
+
+def test_the_filter_says_deploy_whenever_the_last_deploy_cant_be_found(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("deploy_changes")
+    monkeypatch.setenv("GITHUB_SHA", C)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("GH_TOKEN", "token")
+    fetch, _ = github([deployment(2, B, 2)], {2: ["success"]})
+    monkeypatch.setattr(module, "github", lambda url, token: fetch)
+    monkeypatch.setattr(module, "changed_paths", lambda old, new: ["docs/eval/nightly.md"])
+
+    assert module.main([]) == 0
+    assert capsys.readouterr().out == "deploy=false\n"
+
+    def refused(path: str) -> Any:
+        raise OSError("HTTP Error 403: Resource not accessible by integration")
+
+    monkeypatch.setattr(module, "github", lambda url, token: refused)
+    assert module.main([]) == 0
+    out = capsys.readouterr()
+    assert out.out == "deploy=true\n"
+    assert "couldn't be found (OSError)" in out.err
+
+
+def test_ci_asks_the_filter_with_read_access_to_deployments() -> None:
+    job = workflow("ci.yml")["jobs"]["changes"]
+    diff = step(job, "diff")
+
+    assert job["permissions"] == {"contents": "read", "deployments": "read"}
+    assert steps(job)[0]["with"]["fetch-depth"] == 0
+    assert diff["run"].startswith("python3 scripts/deploy_changes.py")
+    assert diff["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert "github.event.before" not in "".join(texts(job))

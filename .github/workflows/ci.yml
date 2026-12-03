@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Runs on main queue instead, so a deploy is never cut off in the middle of a rollout.
+  # On main a run never cancels the one in progress, so a deploy is never cut off in the
+  # middle of a rollout. A newer push still replaces a run that is waiting; its change is
+  # deployed with the next push's, since the `changes` job compares with the last deploy.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -148,14 +150,18 @@ jobs:
         run: |
           "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --verbose .
 
-  # On a push to main that changes what the images hold, deploy once every check has
-  # passed (ADR-0032). Skipped until the deployment exists: the repository's
-  # GCP_PROJECT_ID variable is set when it does. Run the Deploy workflow by hand to
-  # deploy anything else.
+  # On a push to main that changes what the images hold since the last deploy, deploy
+  # once every check has passed (ADR-0032). Skipped until the deployment exists: the
+  # repository's GCP_PROJECT_ID variable is set when it does. Run the Deploy workflow by
+  # hand to deploy anything else.
   changes:
     name: What the images hold changed
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read # the commit of the last deploy that succeeded
     outputs:
       deploy: ${{ steps.diff.outputs.deploy }}
     steps:
@@ -164,18 +170,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Against the last deploy that succeeded, not the commit before the push: a push
+      # whose own run never deployed leaves its change for a later one to deploy.
       - id: diff
         env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BEFORE" "$GITHUB_SHA" \
-              | grep -qE '^(src/|Dockerfile$|pyproject\.toml$|uv\.lock$|eval/(routing|results)/|infra/data-bundle\.json$)'; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          fi
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/deploy_changes.py >> "$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy
