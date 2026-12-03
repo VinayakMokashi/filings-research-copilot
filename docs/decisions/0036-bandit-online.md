@@ -34,7 +34,7 @@ One fact changed the plan. From 3 to 15 November the live API answered 3 questio
    - `strong-low`, the same model at low effort;
    - `fast`, Qwen3.8 27B with reasoning off.
 
-   That covers the doc route, the data agent's handoffs to the doc agent, and the hybrid's one-company path. The rest of a run (the router, the rewrites, the validator) stays on Groq.
+   That covers the doc route, the data agent's handoffs to the doc agent, and the hybrid's one-company path. The rest of a run (the router, the rewrites, the validator) stays on Groq. (Since 3 December 2026 briefs never consult the bandit: a brief is never logged, judged or rewarded, so the crew writes its sections on the fixed arm.)
 2. **Two randomized groups.** For each answer the bandit pays for, a coin flip sends it either to the fixed arm (the control) or to the policy, with probability 1/2 each. Both groups' rewards update the arms' averages: a reward says how good an arm is, whoever chose it.
 3. **The policy:** ε-greedy, with ε = 0.2 / (1 + t / 50), where t is the number of rewards so far. Each arm is tried once first.
    - **The reward is quality alone (λ = 0),** because the cap already bounds the money.

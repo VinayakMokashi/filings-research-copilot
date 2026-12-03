@@ -18,7 +18,7 @@ The router has recognised requests for briefs since Phase 5 (ADR-0017), and unti
 
 ## Decision
 
-The brief route runs the crew (`copilot.agents.brief`): one strong-model call plans two to five sections from a fixed list of analyst's modules (Self-Discover's select, adapt and implement), the doc agent and the hybrid write them in parallel, the validator's checker cuts what their sources don't support and drops a section left empty, the sources are numbered once for the brief, and an editor writes a checked summary. `POST /v1/brief` asks for the route directly and streams the crew's steps; the chat has a "Write a brief" switch. A brief is cached apart from answers.
+The brief route runs the crew (`copilot.agents.brief`): one strong-model call plans two to five sections from a fixed list of analyst's modules (Self-Discover's select, adapt and implement), the doc agent and the hybrid write them in parallel, the validator's checker cuts what their sources don't support and drops a section left empty, the sources are numbered once for the brief, and an editor writes a checked summary. `POST /v1/brief` asks for the route directly and streams the crew's steps; the chat has a "Write a brief" switch. A brief is cached apart from answers. (Since 3 December 2026 the router still reads a request asked for as a brief and may decline it, a planner that declines writes nothing, and a section a failed call left unwritten is named apart from those the filings didn't support.)
 
 ## Evidence
 
