@@ -9,7 +9,8 @@ How the project, its foundations and its services come into being, and how to ch
 | gcloud configuration | `frc`, used by every command below; no other configuration is changed |
 | Terraform state | `gs://filings-research-copilot-tfstate` (versioned) |
 | Images | `asia-south1-docker.pkg.dev/filings-research-copilot/images/<service>:<commit>` |
-| Budget | $15 a month, measured before credits; emails at 50%, 90% and 100% of actual spend and at 100% of forecast |
+| Budget | $10 a month (from $15 on 3 December 2026), measured before credits; emails at 50%, 90% and 100% of actual spend and at 100% of forecast |
+| Spend cap | $5 a month of Cloud Run, before credits: at the cap every Cloud Run service pauses ([below](#the-cloud-run-spend-cap)) |
 
 Everything here is done by the project owner. Terraform authenticates with the owner's gcloud login, so no key file exists.
 
@@ -204,3 +205,26 @@ The free cluster is suspended after a week without use and deleted after four. T
 - **Idle:** everything scales to zero and the database is stopped, so an idle month should cost about $3 to $4, mostly the database's 10 GB of storage ([ADR-0031](../decisions/0031-google-cloud-topology.md)).
 - **The paid fallback:** at most $0.50 a day on Cerebras when Groq refuses ([ADR-0033](../decisions/0033-capped-paid-fallback.md)), billed by Cerebras, so Google's budget doesn't see it. The API logs each paid call as `llm.paid_fallback`, with its cost. To turn it off, set `paid_daily_usd = 0` in `envs/prod` and apply.
 - **If a budget email arrives:** check whether the database was left running (the dashboard's "Demo database up" tile), then Cloud Run's request counts.
+- **The spend cap** pauses Cloud Run at $5 a month ([below](#the-cloud-run-spend-cap)).
+
+## The Cloud Run spend cap
+
+A second budget, made on 3 December 2026, is a **spend cap**: when Cloud Run's estimated cost in a calendar month reaches $5, at list prices before credits, every Cloud Run service in the project pauses (UI, MCP server, API and worker answer with errors) until the cap is lifted or the month ends. Its emails go out at 50%, 80% and 100%. Today's Cloud Run use is about $0.38 a month before credits, so only a burst of traffic reaches it. Enforcement takes minutes, and spending past the cap is still billed.
+
+Terraform's Google provider can't manage spend caps yet, so it is made with the Cloud Billing Budget API (it needs the billing account's administrator; `152E-C115-5142` is Cloud Run in the billing catalog):
+
+```bash
+BA=<billing account id>; TOKEN=$(gcloud auth print-access-token)
+curl -s -X POST "https://billingbudgets.googleapis.com/v1/billingAccounts/$BA/budgets" \
+  -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: filings-research-copilot" \
+  -H "Content-Type: application/json" -d '{
+    "displayName": "filings-research-copilot Cloud Run spend cap",
+    "budgetFilter": {"projects": ["projects/499690143794"], "services": ["services/152E-C115-5142"],
+                     "creditTypesTreatment": "EXCLUDE_ALL_CREDITS", "calendarPeriod": "MONTH"},
+    "amount": {"specifiedAmount": {"currencyCode": "USD", "units": "5"}},
+    "thresholdRules": [{"thresholdPercent": 0.5}, {"thresholdPercent": 0.8}, {"thresholdPercent": 1.0}],
+    "notificationsRule": {"enableProjectLevelRecipients": true},
+    "spendCap": {"inputState": "CONFIGURED"}}'
+```
+
+**If it trips:** find the cause first (the dashboard's request counts), then lift it in the console (Billing → Budgets & alerts → the cap → Lift spend cap), or with a `PATCH` of `spendCap.inputState` to `AWAITING_NEXT_PERIOD` (`?updateMask=spendCap.inputState`). The services can take up to an hour to answer again. A cap resets by itself on the first of the month.
