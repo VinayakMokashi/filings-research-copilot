@@ -56,6 +56,20 @@ def test_distance_allows_for_scale_and_percent_notation() -> None:
     assert distance(Figure("25%", 25.0, True), Figure("30%", 30.0, True)) == pytest.approx(0.2)
 
 
+def test_a_percentage_is_scaled_only_the_way_a_fraction_is_written() -> None:
+    plain, percent = Figure("0.25", 0.25, percent=False), Figure("25%", 25.0, percent=True)
+
+    assert distance(plain, percent) == pytest.approx(0.0)
+    assert distance(percent, plain) == pytest.approx(0.0)
+    # $1577.00 in USD millions is not 15.77%, nor 24.5% $2,450 million
+    assert distance(Figure("1577.00", 1577.0, False), Figure("15.77%", 15.77, True)) > 0.9
+    assert distance(Figure("24.5%", 24.5, True), Figure("2,450", 2450.0, False)) > 0.9
+    # so the answer's own figure is the closest, and the judge sees how far off it is
+    assert comparisons("$1577.00", "Capex was $1,373 million, 15.77% of sales [1].").endswith(
+        "- reference 1577.00, closest candidate figure 1,373: 12.94% apart"
+    )
+
+
 def test_comparisons_pair_each_reference_figure_with_the_closest() -> None:
     pairs = closest_figures("No: 0.96, below 1x, and 0.96 again.", "It was 0.847, near 1.0.")
 
