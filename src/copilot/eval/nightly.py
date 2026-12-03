@@ -45,8 +45,9 @@ ALPHA = 0.05
 PAUSE_S = 600.0
 # The metrics a night is tested on: per question, 1 or 0
 TESTED = ("correct", "answered", "routing_accuracy", "sql_accuracy")
-# Routes whose answers cite filing pages, so the faithfulness check can read them
-CITING_ROUTES = ("doc", "hybrid")
+# Answers that cite filing pages, so the faithfulness check can read them: the doc agent's
+# and the hybrid's, whatever the route, so one the data agent handed on counts too
+CITING_KINDS = ("doc", "hybrid")
 # A Python traceback's last line starts with the exception's class
 _EXCEPTION = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception))\b")
 
@@ -205,7 +206,8 @@ def copilot_rows(
         if answer is None:
             continue
         verdict, check = judged.get(question_id), checked.get(question_id)
-        cites = answer.get("route") in CITING_ROUTES and answer.get("answerable")
+        kind = answer.get("kind", answer.get("route"))
+        cites = kind in CITING_KINDS and answer.get("answerable")
         rows.append(
             {
                 "id": question_id,

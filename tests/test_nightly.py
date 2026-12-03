@@ -90,6 +90,29 @@ def test_a_night_keeps_ids_categories_and_scores_only(tmp_path: Path) -> None:
     assert [row["similarity"] for row in rows] == [0.8123, None, None]  # where it was recorded
 
 
+def test_an_answer_handed_on_to_the_doc_agent_counts_toward_faithful(tmp_path: Path) -> None:
+    run, results = "nightly-2026-11-29-full", tmp_path / "results"
+    answers = tmp_path / "answers.jsonl"
+    write_jsonl(
+        answers,
+        [
+            {"id": "a", "question_type": "novel-generated", "route": "data", "kind": "doc",
+             "answerable": True, "handoff": {"reason": "no such figure"}, "revisions": 0,
+             "cost_usd": 0.004, "seconds": 3.5},
+            {"id": "b", "question_type": "metrics-generated", "route": "data", "kind": "data",
+             "answerable": True, "handoff": None, "revisions": 0, "cost_usd": 0.003,
+             "seconds": 2.0},
+        ],
+    )  # fmt: skip
+    checked = results / "faithfulness" / f"{run}--qwen-3.8-27b-f2" / "dev" / "items.jsonl"
+    write_jsonl(checked, [{"id": "a", "faithful": 1.0}, {"id": "b", "faithful": 0.0}])
+
+    rows = copilot_rows(answers, results, run, ["a", "b"])
+
+    assert [row["handed_on"] for row in rows] == [1.0, 0.0]
+    assert [row["faithful"] for row in rows] == [1.0, None]  # the doc agent's, cited
+
+
 def test_a_finished_set_keeps_its_scores_and_the_fields_asked_for(tmp_path: Path) -> None:
     items = tmp_path / "routing" / "n-routing" / "dev" / "items.jsonl"
     write_jsonl(items, [{"id": "r001", "accuracy": 1.0, "route": "doc", "reason": "..."}])
