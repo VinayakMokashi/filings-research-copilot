@@ -243,7 +243,7 @@ On 10 November the database ran from 00:00:36 to 01:01:17 UTC, and three fresh d
   - The build now loads the image into the runner's Docker as it pushes, in 11 s. On the next deploy the start check pulled nothing.
   - The export shows no registry egress in the hours of two more deploys on 11 November, at 00:35 and from 02:08 to 02:16 UTC.
 - **Storage.** Each deploy pushes four images: the API, MCP server and worker images at 0.376 GB each, and the UI's at 0.187 GB, sharing most layers.
-  - The cleanup policy keeps each image's three newest versions and deletes the rest after a week.
+  - The cleanup policy keeps each image's three newest versions and deletes the rest after a week. (Each push writes three versions, so that was the latest deploy only; since 3 December 2026 it keeps nine, three deploys.)
   - The registry held 1.92 GiB from 3 to 9 November, then 0.38 GiB.
 - **The rest.** GitHub Actions is free for a public repository. On the go-live day, Cloud Run's $0.05 (five deploys, two load tests and the checks) fell within its free tier.
 
