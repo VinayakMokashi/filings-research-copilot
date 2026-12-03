@@ -24,8 +24,8 @@ flowchart LR
     R --> S["Search only<br/>those filings"]
 ```
 
-1. **Company.** Each of the 40 companies in the universe is matched by its name, a short form ("AES" for AES Corporation), its ticker when it has at least three letters, and a few common aliases ("JnJ", "Amex", "Pepsi"). Matches are whole words; possessives ("3M's") are allowed. Names that are also ordinary words ("Block") must match their capitalisation, and tickers must be upper case, so "the cost of sales" doesn't find Costco by its ticker COST.
-2. **Period.** Fiscal years in their usual spellings (FY2022, FY22, fiscal 2022, a bare 2022), quarters (Q2 2023, Q2 of FY2023, 2021 Q1, 2Q23, "second fiscal quarter of 2023") and dates ("August 30, 2023", "1st July 2022").
+1. **Company.** Each of the 40 companies in the universe is matched by its name, a short form ("AES" for AES Corporation), its ticker when it has at least three letters, and a few common aliases ("JnJ", "Amex", "Pepsi"). Matches are whole words; possessives ("3M's") are allowed. Names that are also ordinary words ("Block") must match their capitalisation, and tickers must be upper case, so "the cost of sales" doesn't find Costco by its ticker COST. A name that starts with a digit isn't matched after a currency sign or a decimal point, so an amount such as "$3M" or "$1.3M" isn't the company 3M.
+2. **Period.** Fiscal years in their usual spellings (FY2022, FY22, fiscal 2022, a bare 2022), quarters (Q2 2023, Q2 of FY2023, 2021 Q1, 2Q23, "second fiscal quarter of 2023") and dates ("August 30, 2023", "1st July 2022"). Two digits followed by -K or -Q are a form's number, not a year, so "its Q2 10-Q for 2023" is the second quarter of 2023 alone, not also of 2010.
 3. **Form.** 10-K or annual report, 10-Q or quarterly report, 8-K, earnings release.
 4. **Outlook.** Words such as "expected", "guidance", "outlook" or "forecast". A company states next year's outlook in the previous year's filings, so a forward-looking question about FY2023 also searches FY2022's.
 5. **Resolve** (`resolve`). Keep the company's filings whose fiscal year matches; for quarterly filings (10-Qs, earnings releases) the quarter must match when the question names one; for 8-Ks the date's month, or its quarter, or its year. If a form was named and a matching filing has it, keep only that form. If nothing matches the period, fall back to all the company's filings; with no company at all, search everything.
@@ -62,6 +62,8 @@ On the 100 dev questions, dense search over page chunks ([report](../eval/retrie
 - **One date, three forms.** A question dated August 30, 2023 matched a second-quarter 10-Q and an August 8-K equally until dates were mapped to their quarter; now the 10-Q drops out.
 - **The outlook rule came from one question.** A question about whether Johnson & Johnson's adjusted EPS growth was expected to speed up in fiscal 2023 is answered by its fourth-quarter 2022 earnings release. The rule is general (guidance is always published before the year it describes), but it was found on dev data, like every rule here; the held-out test set is the check that the rules generalise.
 - **Tickers that are words.** Costco's ticker is COST and PepsiCo's is PEP, so tickers match only in upper case.
+- **An amount that is a company.** The name patterns ignore case and let a "$" stand before a name, so "Did the company's revenue grow by more than $3M?" also found 3M: the doc agent searched 3M's filings too, and the SQL model got a 3M hint. A name starting with a digit is no longer matched after a currency sign or a decimal point.
+- **A form's number read as a year.** The quarter patterns took a bare two-digit year, so "What did the company report in its Q2 10-Q for 2023?" was read as the second quarter of 2010 as well as 2023, and the resolver dropped the 10-Q the question names for the year's 10-K. Two digits followed by -K or -Q are now a form's number.
 
 ## Review questions
 
