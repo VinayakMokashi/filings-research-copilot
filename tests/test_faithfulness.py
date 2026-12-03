@@ -75,13 +75,21 @@ def test_an_uncited_sentence_is_never_folded_into_a_cited_one() -> None:
 
 def test_the_judge_sees_only_the_cited_sources_and_the_calculations() -> None:
     checked = sentences("It was 19.06% of PP&E [1][5].")
-
-    prompt = faithfulness_messages(checked, SOURCES, [("c1", "1749/9178*100", 19.0564)])[1][
-        "content"
+    calculations = [
+        ("c1", "1749/9178*100", 19.056439311396817),
+        ("c2", "c1 / 4", 4.764109827849204),  # builds on c1, so it needs c1's name
+        ("c3", "1749 * 19.634", 34339.866),
+        ("c4", "1749 / 0", None),
     ]
 
+    prompt = faithfulness_messages(checked, SOURCES, calculations)[1]["content"]
+
     assert "[5] 3M, Form 10-K for fiscal 2022, PDF page 46\nProperty" in prompt
-    assert "- 1749/9178*100 = 19.06" in prompt
+    assert (
+        "computed figures:\n- c1 = 1749/9178*100 = 19.056439\n- c2 = c1 / 4 = 4.76411\n"
+        "- c3 = 1749 * 19.634 = 34,339.866\n\n"  # not 3.434e+04
+    ) in prompt
+    assert "c4" not in prompt
     assert prompt.endswith("1. It was 19.06% of PP&E [1][5]. (cites 1, 5)")
 
 

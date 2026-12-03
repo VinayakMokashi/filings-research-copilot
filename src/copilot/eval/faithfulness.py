@@ -31,7 +31,7 @@ from copilot.answer.generate import citations
 from copilot.llm import LLMClient, Message, ModelRole, system, user
 from copilot.llm.parsing import json_object
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"  # 2: calculations listed by id, with their values in full
 ROLE: ModelRole = "fast"
 
 SYSTEM_PROMPT = """\
@@ -157,17 +157,28 @@ def sentences(text: str, valid: Sequence[int] | None = None) -> list[Sentence]:
     return found
 
 
+def _number(value: float) -> str:
+    """A calculation's result with separators and up to six decimal places, as many as an
+    answer can show, and never in scientific notation: 34,339.866, not 3.434e+04."""
+    return f"{round(value, 6) + 0.0:,.6f}".rstrip("0").rstrip(".")
+
+
 def faithfulness_messages(
     checked: Sequence[Sentence],
     sources: Mapping[int, tuple[str, str]],
     calculations: Sequence[tuple[str, str, float | None]] = (),
 ) -> list[Message]:
-    """The judge prompt: the cited sources, the calculations, and the sentences to check."""
+    """The judge prompt: the cited sources, the calculations by id (a calculation may build
+    on an earlier one, "c2 = c1 / 4756"), and the sentences to check."""
     blocks = "\n\n".join(f"[{n}] {label}\n{text}" for n, (label, text) in sorted(sources.items()))
     lines = [f"Sources:\n\n{blocks}"]
-    done = [(expression, value) for _, expression, value in calculations if value is not None]
+    done = [
+        f"- {f'{name} = ' if name else ''}{expression} = {_number(value)}"
+        for name, expression, value in calculations
+        if value is not None
+    ]
     if done:
-        listed = "\n".join(f"- {expression} = {value:,.4g}" for expression, value in done)
+        listed = "\n".join(done)
         lines.append(f"Calculations behind the answer's computed figures:\n{listed}")
     numbered = "\n".join(
         f"{number}. {sentence.text} (cites {', '.join(map(str, sentence.cited))})"
