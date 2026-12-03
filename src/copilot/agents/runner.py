@@ -125,9 +125,9 @@ class Copilot:
     ) -> Generator[dict[str, Any]]:
         """The run's events as they happen; the last one is the response.
 
-        `route` takes that route without asking the router, as a request for a brief does;
-        `avoid_arm` keeps the doc agent from answering with that arm, as a second answer to
-        the same question does.
+        `route` takes that route, as a request for a brief does, unless the router, which
+        still reads the question, declines it; `avoid_arm` keeps the doc agent from answering
+        with that arm, as a second answer to the same question does.
         """
         config = _config(thread_id, user_id)
         base = {

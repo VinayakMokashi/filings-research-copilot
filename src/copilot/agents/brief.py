@@ -9,7 +9,8 @@ splits the work as an analyst would:
    modules the request needs from a fixed list (`MODULES`), ADAPTs each to the company and
    period, and IMPLEMENTs them as two to five sections, each with one standalone question
    and the specialist that should answer it: the doc agent for what the filings' text says,
-   the hybrid for figures and the reasons behind them.
+   the hybrid for figures and the reasons behind them. When the planner declines the
+   request instead, as it does investment advice, nothing is written.
 2. **Write.** The specialists answer the sections' questions in parallel threads, each with
    its own cited sources; the hybrid's calls go one at a time, since its data agent shares
    one database connection.
@@ -209,8 +210,21 @@ def fallback_plan(request: str) -> BriefPlan:
     return BriefPlan(title=title, sections=[SectionPlan(heading="Findings", question=request)])
 
 
+def declines(text: str) -> bool:
+    """Whether a planner's reply that holds no plan declines the request: prose with no JSON
+    object at all, as a refusal is written, or a plan whose sections are an empty list. A
+    JSON object cut short, or one in another shape, isn't a refusal."""
+    try:
+        reply = json_object(text)
+    except ValueError:
+        return "{" not in text
+    return isinstance(reply, dict) and reply.get("sections") == []
+
+
 def make_plan(llm: LLMClient, request: str) -> tuple[BriefPlan, bool]:
-    """The plan for `request` and whether the planner wrote it (False: the fallback)."""
+    """The plan for `request` and whether the planner wrote it (False: the fallback). When
+    the planner declines the request, as it does investment advice, the plan has no
+    sections, and nothing is written: the request itself is never answered in its place."""
     response = llm.complete(
         plan_messages(request),
         role=PLAN_ROLE,
@@ -221,7 +235,10 @@ def make_plan(llm: LLMClient, request: str) -> tuple[BriefPlan, bool]:
     try:
         return parse_plan(response.text), True
     except ValueError:
-        return fallback_plan(request), False
+        fallback = fallback_plan(request)
+        if declines(response.text):
+            return fallback.model_copy(update={"sections": []}), True
+        return fallback, False
 
 
 # ---------------------------------------------------------------------------------------
@@ -331,6 +348,11 @@ class Brief:
         return [section for section in self.sections if section.answered]
 
     @property
+    def declined(self) -> bool:
+        """Whether the planner declined the request, so that nothing was written."""
+        return not self.plan.sections
+
+    @property
     def missing(self) -> list[str]:
         """The headings of the sections the filings didn't support."""
         return [s.plan.heading for s in self.sections if not s.answered and not s.failed]
@@ -431,6 +453,7 @@ class BriefCrew:
         emit(
             "plan",
             planned=planned,
+            declined=not plan.sections,  # then nothing is written
             title=plan.title,
             modules=plan.modules,
             sections=[{"heading": s.heading, "route": s.route} for s in plan.sections],
@@ -448,7 +471,7 @@ class BriefCrew:
                 cut=len(section.dropped),
                 error=section.error,
             )
-        if all(section.rate_limited for section in sections):  # nothing written: try later
+        if sections and all(s.rate_limited for s in sections):  # nothing written: try later
             raise LLMError("Every section of the brief met a spent quota.", rate_limited=True)
         answered = [section for section in sections if section.answered]
         sources, maps = merge_sources(answered)
