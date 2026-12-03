@@ -709,6 +709,25 @@ def test_only_the_revisions_written_are_counted() -> None:
     assert len(writer.calls) == 2
 
 
+def test_an_accepted_assessment_never_goes_out_without_its_facts() -> None:
+    text = "Netflix's operating margin was 20% [1]. Assessment: the margin is healthy [1]."
+    verdict = {
+        "sentences": [
+            {"n": 1, "supported": False, "supporting": []},
+            {"n": 2, "supported": True, "supporting": [1]},
+        ]
+    }
+    checker = FakeLLM(lambda messages, role: json.dumps(verdict))
+    writer = FakeLLM([revision(text), revision(text)])
+    pilot = copilot(["doc"], doc=FakeDoc(answer(text)), checker=checker, writer=writer)
+
+    response = pilot.ask("Is Netflix's operating margin healthy?", thread_id="t")
+
+    assert response["answered"] is False
+    assert "the margin is healthy" not in response["text"]
+    assert response["validation"]["unverified"] == ["Netflix's operating margin was 20% [1]."]
+
+
 def test_a_labelled_assessment_passes_the_check_unrevised() -> None:
     text = "Netflix names intense competition as a risk [1]. Assessment: it is exposed [1]."
     checker, writer = FakeLLM([HALF]), FakeLLM([])
