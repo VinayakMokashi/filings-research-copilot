@@ -17,9 +17,12 @@
   user on the `small` role, kept in `store` (in memory unless one is given). Batch runs
   answer independent questions, so they keep no notes;
 - the brief crew (step 7.6): its planner and editor on the `strong` role, the doc agent
-  and the hybrid as its writers, and the validator's checker as its critic;
+  and the hybrid as its writers, on the fixed arm, and the validator's checker as its
+  critic;
 - in the API with the answer bandit on (step 9.3), its chooser of the doc agent's answer
-  arms, whose paid client's tokens count in the usage events too.
+  arms, whose paid client's tokens count in the usage events too. Briefs never consult it:
+  the bandit learns from the answers it logs, judges and rewards (ADR-0036), and a brief's
+  sections are none of those.
 
 Every component's model calls go through a disk cache of its own under data/cache/, so a
 repeated question costs nothing. `batch=True` paces the calls for the free tier's
@@ -34,6 +37,7 @@ they outlive the process, and `postgres_store` keeps the notes there too.
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -53,7 +57,7 @@ from copilot.agents.router import (
     SemanticRouter,
     entity_mask,
 )
-from copilot.answer.agent import build_agent
+from copilot.answer.agent import DocAgent, build_agent
 from copilot.answer.bandit import OnlineChooser
 from copilot.answer.hybrid_v2 import HybridAgentV2
 from copilot.config import Settings
@@ -170,8 +174,28 @@ def build_components(
         rewriter=rewriter,
         notes=None if batch else notes,
         store=None if batch else (store if store is not None else InMemoryStore()),
-        brief=BriefCrew(doc, hybrid, briefs, briefs, checker, strict=batch),
+        brief=brief_crew(doc, data, briefs, checker, strict=batch),
     )
+
+
+def brief_crew(
+    doc: DocAgent, data: DataAgent, llm: LLMClient, checker: LLMClient | None, *, strict: bool
+) -> BriefCrew:
+    """The brief crew, its planner and editor on `llm`, its writers the doc agent and a hybrid
+    over it and `data`, both on the fixed arm (`without_arms`)."""
+    fixed = without_arms(doc)
+    return BriefCrew(fixed, HybridAgentV2(fixed, data), llm, llm, checker, strict=strict)
+
+
+def without_arms(agent: DocAgent) -> DocAgent:
+    """`agent` writing every answer on the fixed arm: the same searcher, filings and client,
+    with no bandit to choose an arm, whether the API's online one or a chooser kept in a file.
+    """
+    if agent.arms is None:
+        return agent
+    fixed = copy.copy(agent)
+    fixed.arms = None
+    return fixed
 
 
 @contextmanager
