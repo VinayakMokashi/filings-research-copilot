@@ -32,6 +32,25 @@ def test_sentences_keep_citations_after_the_full_stop_and_skip_decimals() -> Non
     assert sentences("A [1]. B [7].", valid=[1])[1].cited == []
 
 
+def test_a_bare_no_stands_alone_like_a_bare_yes() -> None:
+    def pieces(text: str) -> list[str]:
+        return [s.text for s in sentences(text)]
+
+    assert pieces("Yes. Revenue rose 5% [1].") == ["Yes.", "Revenue rose 5% [1]."]
+    assert pieces("No. Revenue rose 5% [1].") == ["No.", "Revenue rose 5% [1]."]
+    assert pieces("It is in the 10-K. Net income was $1.2 billion [1].") == [
+        "It is in the 10-K.",
+        "Net income was $1.2 billion [1].",
+    ]
+    assert pieces("The shares are Class A. Each has one vote [1].") == [
+        "The shares are Class A.",
+        "Each has one vote [1].",
+    ]
+    assert len(pieces("J. P. Morgan and U.S. Steel grew [1].")) == 1  # initials go on
+    accepts = json.dumps({"sentences": [{"n": 1, "supported": True}]})
+    assert not check(FakeLLM([accepts]), "No. Revenue rose 5% [1].", SOURCES).faithful
+
+
 def test_the_judge_sees_only_the_cited_sources_and_the_calculations() -> None:
     checked = sentences("It was 19.06% of PP&E [1][5].")
 
