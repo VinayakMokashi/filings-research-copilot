@@ -15,6 +15,44 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-03 · Maintenance · A whole-project review, and its fixes
+- **Goal:** review every part of the finished project (the code, the live service and every published figure), then fix what the owner approved.
+- **Done:**
+  - **The review (2 and 3 December):** the code in six parts, from the LLM gateway and the API to the UI and the MCP server, the Terraform, the workflows and the evaluation code: 121 findings, each with a repro. Every live feature was tried once and every published figure traced to its run. Fresh demo footage and the trace of one live question were recorded in a demo window (#153).
+  - **Terraform (#154, no deploy):**
+    - Each GitHub identity is bound to its own workflow file (the token's `job_workflow_ref`), so only `deploy.yml` can deploy.
+    - The registry keeps three deploys, not one, and the budget is $10 a month.
+    - Prod: a plan warns while a service's traffic is pinned, the nightly database stop retries, and ingestion retries thirty times and alerts on each dead letter.
+    - Bootstrap was applied after the merge and prod right after the deploy. A one-question canary trial and a weekly-run trial capped at $0.02 proved the new bindings, and the deploy proved the deployer's.
+  - **A spend cap on Cloud Run:** $5 a month before credits, made with the Budget API, since Terraform's provider can't manage caps yet ([deploy runbook](runbooks/deploy.md#the-cloud-run-spend-cap)).
+  - **Workflows and evaluation scripts (#155, no deploy):**
+    - Rollbacks restore the exact split that served, on a cancel too, and a deploy refuses a commit older than the live one.
+    - The deploy filter compares with the last successful deploy, and CI runs the UI's script in its image.
+    - `id-token` is granted only where needed, and the history checkouts keep no credentials.
+    - A re-run of the weekly run stays that week's full run, and judge agreement counts only answers both judges judged.
+  - **The code (#156, one deploy, 69 commits):**
+    - The API's turn is freed when a visitor hangs up and is waited for without a worker thread, and a busy reply costs no quota. Every request ends with a message before Cloud Run's cut, and incomplete answers aren't cached.
+    - A checker or writer reply that misses its schema no longer turns an answer into a refusal. Briefs pass the decline gate and never use the bandit's paid arms.
+    - "Q2 10-Q" is no longer read as 2010, "$3M" no longer as 3M, and calculated figures are no longer dropped.
+    - The UI keeps an answer through a click or a page switch and keeps a changed rating.
+    - The judge keeps figures' signs and scales, and the faithfulness check is prompt 2. The nightly counts handed-on answers in faithful and records what graded it.
+    - 821 tests before, 1,068 after.
+  - **Docs (this batch):** the corrected figures below, the infrastructure's docs, and the docs of every changed behaviour. The four judge-agreement results were recomputed by the fixed comparison (no model calls).
+- **Commands:** `uv run poe check`; `terraform plan` and `apply` (bootstrap, then prod right after the rollout); `gh workflow run canary.yml -f questions=1`; `gh workflow run nightly.yml -f set=slice -f budget=0.02`; `uv run poe compare-judges` for the four comparisons.
+- **Results:**
+  - **The deploy** (CI run 47108668052) passed its live-commit check, rollout and smoke tests. The live API runs `a3a25d6` and is ready on all six checks. A doc answer came back checked and faithful, and the web UI answered a hybrid question end to end in a headless browser.
+  - **Published figures corrected:**
+    - Judge agreement across providers is 93 of 94 verdicts (kappa 0.98), not 99 of 100, and the other three comparisons' kappas are 0.93, 0.86 and 0.64.
+    - The brief jury agrees on 46 of the one shot's 47 graded items (kappa 0.94) and scores the crew 0.92 against 0.86 per brief.
+    - Version 2 revised 8 dev answers twice, not 9 (revised 0.27), and the measured night's p95 is 88 s.
+    - The README's 14.6 s canary latency covers 21 and 22 November.
+    - The test report states its faithfulness definition; counted as dev counts, it gives 28 answers, 0.75 against 0.57, p = 0.067.
+- **Problems and fixes:**
+  - The fixes were made in parallel worktrees, and `git stash`, which every worktree shares, once moved uncommitted edits between them. They were caught, restored, and the stash wasn't used again.
+  - A hybrid answer in the live check said "a decrease of 367 billion" for a $367 million change: the model wrote a scale word after a figure it computed in millions, and the check passed it. This batch doesn't change that; it is noted for a later fix.
+- **Decisions:** the live demo stays up after the credit ends on 22 December. The bandit, the canary and the paid fallback's $0.50 cap stay as they are for now. The budget is $10, with a $5 spend cap on Cloud Run. ADR-0031, ADR-0032 and ADR-0034 are amended.
+- **Next:** the weekly run of 6 December is the first scored by the fixed judge, so it draws no verdict on correct and becomes the baseline. The credit ends on 22 December.
+
 ### 2026-11-29 · Maintenance · The buckets' age rules, the router's prompt named, and LiteLLM 1.110.2
 - **Goal:** three fixes the owner approved on 29 November:
   - the data bucket's age rule, before it deletes the only data bundle;
