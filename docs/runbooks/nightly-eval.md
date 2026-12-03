@@ -14,11 +14,11 @@ How the copilot is evaluated on a schedule, how to run a night by hand, and what
 
 The workflow is `.github/workflows/nightly.yml`. Its name and the history's file names still say "nightly", from the two weeks it ran every night.
 
-- **When it really starts.** GitHub may start a scheduled run late when its runners are busy: the first three nights started 4.5 to 5.5 hours after 20:30 UTC. The set and the night's date are read in IST when the run starts, so a start up to about 22 hours late still runs the right set under the right date.
+- **When it really starts.** GitHub may start a scheduled run late when its runners are busy: the first three nights started 4.5 to 5.5 hours after 20:30 UTC. Since 3 December 2026 a scheduled run is always the week's full run, dated to that week's Sunday in IST (`scripts/plan_night.py`), however late it starts; until then the set and the date were read from the day it started, so a start up to about 22 hours late still ran the right set under the right date.
 
-- **Access:** it acts as the `github-eval` account, through workload identity federation, from `main` only.
+- **Access:** it acts as the `github-eval` account, through workload identity federation, from `main` only. Only the evaluation's job may ask for the token.
 - **Data:** it reads the data bundle named in `infra/data-bundle.json` (cached in Actions by that name) and FinanceBench's question files.
-- **Results:** it pushes the night's metrics to the `eval-history` branch, and its job summary shows them with each step's spend.
+- **Results:** it pushes the night's metrics to the `eval-history` branch, and its job summary shows them with each step's spend. The history's checkout keeps no credentials while the project's code runs; the job's token goes to the push alone.
 
 ## Run a trial
 
@@ -91,7 +91,7 @@ The issue lists each tested metric: the baseline, the night, the difference and 
   - The night is partial and draws no verdict. Nothing needs doing unless it repeats.
   - A rerun the same day meets the same quota.
 - **Reproduce it** on the laptop with the same commit (above), where the step's log is at hand.
-- **Run it again** for the same night with `gh run rerun <id>`. The night's metrics are pushed only after the run ends.
+- **Run it again** with `gh run rerun <id>`: a re-run of a scheduled run is still that week's full run, dated to its Sunday (IST), and its line replaces the one an earlier attempt kept. The night's metrics are pushed only after the run ends.
 
 ## Change it
 
