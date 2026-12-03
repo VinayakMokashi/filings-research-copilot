@@ -71,7 +71,7 @@ flowchart LR
     PS["Pub/Sub: ingest"] --> W["worker<br/>Cloud Run, private"]
     W --> Q
     W --> GCS[("Cloud Storage")]
-    PS -. "after 5 attempts" .-> DLQ["dead-letter topic"]
+    PS -. "after 30 attempts" .-> DLQ["dead-letter topic"]
     S["Cloud Scheduler"] -- "weekly" --> API
     S -- "nightly stop" --> SQL
 ```
@@ -130,7 +130,7 @@ All four services are on Cloud Run, scale to zero, and bill CPU only while a req
 ### Ingestion
 
 - **The queue.** A Pub/Sub topic `ingest` pushes each request (a filing to index) to `worker`, signed with a push identity.
-- **Failures.** Deliveries retry with exponential backoff; after 5 attempts a message moves to the dead-letter topic `ingest-dead-letter`, which an alert watches.
+- **Failures.** Deliveries retry with exponential backoff; after 30 attempts, from a minute apart, a message moves to the dead-letter topic `ingest-dead-letter`, where it waits 31 days, and an alert fires for each one (until 3 December 2026: 5 attempts from ten seconds, 7 days, and an alert on the backlog).
 - **Storage.** The worker keeps each downloaded filing in Cloud Storage.
 
 ### Identity, secrets and deploys
