@@ -646,3 +646,45 @@ def test_the_canary_summary_shows_a_false_answer_or_verdict_as_false() -> None:
     for field in ("answered", "judged", "faithful"):
         assert rf"\(.{field} | cell)" in table
         assert f".{field} //" not in table
+
+
+# --- The keepalive ----------------------------------------------------------------------
+
+
+def triggers(name: str) -> dict[str, Any]:
+    """A workflow's triggers: YAML 1.1 reads the key `on` as true."""
+    loaded = workflow(name)
+    found = loaded.get("on", loaded.get(True))
+    assert isinstance(found, dict), name
+    return found
+
+
+def keepalive() -> dict[str, Any]:
+    (job,) = workflow("keepalive.yml")["jobs"].values()
+    (found,) = steps(job)
+    return found
+
+
+def test_the_keepalive_keeps_every_scheduled_workflow_on() -> None:
+    scheduled = {name for name in NAMES if "schedule" in triggers(name)}
+
+    assert set(keepalive()["env"]["SCHEDULED"].split()) == scheduled
+    assert {"canary.yml", "keepalive.yml", "nightly.yml"} <= scheduled
+
+
+def test_the_keepalive_may_only_enable_workflows() -> None:
+    loaded = workflow("keepalive.yml")
+    (job,) = loaded["jobs"].values()
+
+    assert loaded["permissions"] == {"contents": "read"}
+    assert job["permissions"] == {"actions": "write"}
+
+
+def test_the_keepalive_enables_only_what_is_on_or_was_turned_off_for_inactivity() -> None:
+    run = keepalive()["run"]
+    arm = re.search(r"^\s*active \| disabled_inactivity\)$", run, re.MULTILINE)
+
+    # A workflow turned off by hand (disabled_manually) falls to the last arm and stays off
+    assert arm is not None
+    assert run.count("--method PUT") == 1
+    assert arm.end() < run.index("--method PUT") < run.index("*)")

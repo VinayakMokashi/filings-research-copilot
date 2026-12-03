@@ -1,0 +1,43 @@
+# Keeps the scheduled workflows on. GitHub turns off a public repository's scheduled
+# workflows after 60 days without activity in it, and it doesn't say whether the weekly
+# run's and the canary's own pushes to eval-history count. Enabling a workflow through the
+# API starts the 60 days again, so twice a month this job enables each scheduled workflow
+# again, itself included: those that are on, and those GitHub turned off for inactivity. A
+# workflow turned off by hand, such as the canary when the bandit's cap goes to 0, stays off.
+name: Keep the schedules on
+
+on:
+  schedule:
+    - cron: "17 6 1,15 * *" # 11:47 IST on the 1st and the 15th of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read # the job asks for more only where it needs it
+
+jobs:
+  keep-on:
+    name: Enable the scheduled workflows again
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # read each workflow's state and enable it
+    steps:
+      - name: Enable each scheduled workflow that is on or that GitHub turned off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          # Every workflow with a schedule (tests/test_workflows.py checks the list)
+          SCHEDULED: canary.yml keepalive.yml nightly.yml
+        run: |
+          for file in $SCHEDULED; do
+            state=$(gh api "repos/$REPOSITORY/actions/workflows/$file" --jq .state)
+            case "$state" in
+              active | disabled_inactivity)
+                gh api --method PUT "repos/$REPOSITORY/actions/workflows/$file/enable"
+                echo "$file: $state, enabled again"
+                ;;
+              *)
+                echo "$file: $state, left as it is"
+                ;;
+            esac
+          done
