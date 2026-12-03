@@ -16,12 +16,16 @@ returns the rows, with "Here are the results" and a caveat, and reports no rate 
 right for someone looking at a table, but a batch evaluation would grade that stand-in as
 the agent's answer. So the data agent sends its model calls through `QuotaWatch`, and a
 refusal for quota reasons sets `rate_limited` even when the pipeline worked around it.
+One agent answers several questions at once (the API's requests, a brief's sections), so
+each question keeps its own record of refusals.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import pandas as pd
@@ -175,17 +179,37 @@ def to_answer(result: PipelineResult) -> DataAnswer:
     )
 
 
+@dataclass(slots=True)
+class _Refusals:
+    """Whether a model call was refused for quota reasons while one question was answered."""
+
+    seen: bool = False
+
+
+# The record of the question this thread (or asyncio task) is answering. Questions
+# answered at the same time each have their own, so one question's refusal never shows in
+# another's answer, and another question starting never clears it.
+_QUESTION: ContextVar[_Refusals | None] = ContextVar("quota_refusals", default=None)
+
+
+def _note(error: LLMError) -> None:
+    """Mark the current question's record when `error` is a refusal for quota reasons."""
+    refusals = _QUESTION.get()
+    if refusals is not None and error.rate_limited:
+        refusals.seen = True
+
+
 class QuotaWatch:
     """An `LLMClient` that notes whether a call was refused for quota reasons.
 
     Every call goes to the wrapped client unchanged, and every error is raised again; the
-    watch only remembers a rate-limited refusal, so the data agent can report it even when
-    text2sql-analyst's pipeline carried on without the call (see the module docstring).
+    watch only notes a rate-limited refusal, in the record of the question being answered
+    in the same thread, so the data agent can report it even when text2sql-analyst's
+    pipeline carried on without the call (see the module docstring).
     """
 
     def __init__(self, client: LLMClient) -> None:
         self._client = client
-        self.refused = False
 
     def complete(
         self,
@@ -201,7 +225,7 @@ class QuotaWatch:
                 messages, role=role, temperature=temperature, max_tokens=max_tokens, **extra
             )
         except LLMError as exc:
-            self.refused = self.refused or exc.rate_limited
+            _note(exc)
             raise
 
     async def acomplete(
@@ -218,16 +242,15 @@ class QuotaWatch:
                 messages, role=role, temperature=temperature, max_tokens=max_tokens, **extra
             )
         except LLMError as exc:
-            self.refused = self.refused or exc.rate_limited
+            _note(exc)
             raise
 
 
 class DataAgent:
     """The data agent: questions about reported figures, answered with read-only SQL."""
 
-    def __init__(self, pipeline: Pipeline, watch: QuotaWatch | None = None) -> None:
+    def __init__(self, pipeline: Pipeline) -> None:
         self.pipeline = pipeline
-        self._watch = watch
 
     @classmethod
     def build(
@@ -235,17 +258,21 @@ class DataAgent:
     ) -> DataAgent:
         """The agent over `build_pipeline(settings, ..., **options)`, its calls watched."""
         watch = QuotaWatch(client or batch_client(settings))
-        return cls(build_pipeline(settings, watch, **options), watch)
+        return cls(build_pipeline(settings, watch, **options))
 
     def ask(self, question: str, *, analyze: bool = True, hints: Sequence[str] = ()) -> DataAnswer:
         """Answer one question; failures come back as a status, never as an exception.
 
-        `rate_limited` is set when any model call was refused for quota reasons, including
-        one the pipeline worked around, such as the written analysis.
+        `rate_limited` is set when any model call for this question was refused for quota
+        reasons, including one the pipeline worked around, such as the written analysis.
+        Questions answered at the same time in other threads keep records of their own.
         """
-        if self._watch is not None:
-            self._watch.refused = False
-        answer = to_answer(self.pipeline.ask(question, analyze=analyze, hints=hints))
-        if self._watch is not None and self._watch.refused and not answer.rate_limited:
+        refusals = _Refusals()
+        token = _QUESTION.set(refusals)
+        try:
+            answer = to_answer(self.pipeline.ask(question, analyze=analyze, hints=hints))
+        finally:
+            _QUESTION.reset(token)
+        if refusals.seen and not answer.rate_limited:
             answer = answer.model_copy(update={"rate_limited": True})
         return answer
