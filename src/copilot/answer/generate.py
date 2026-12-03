@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -139,6 +140,7 @@ _FALL = re.compile(
     re.IGNORECASE,
 )
 _SCALE_AFTER = re.compile(r"\s*(?:thousand|million|billion|trillion)\b", re.IGNORECASE)
+_PERCENT_AFTER = re.compile(r"\s*(?:%|percent\b)", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"[.!?](?:\[\d+(?:\s*,\s*\d+)*\])*\s+(?=[A-Z])")
 _LOOKBACK = 160  # characters before a placeholder searched for the model's own copy of it
 _TOLERANCE = 0.005
@@ -168,27 +170,46 @@ def numbers_in(text: str) -> list[float]:
     return [float(number.replace(",", "")) for number in _NUMBER.findall(text)]
 
 
+def _rounds_to(value: float, figure: str) -> bool:
+    """Whether `value`, rounded to as many decimals as `figure` shows, is `figure`.
+
+    "1.7" stands for 1.65 to 1.75 and "32,765" for 32,764.5 to 32,765.5, so a result the
+    model rounded counts as written, and a different figure that is merely close doesn't.
+    """
+    half = 0.5 * 10.0 ** -len(figure.partition(".")[2])
+    gap = abs(float(figure.replace(",", "")) - value)
+    return gap <= half or math.isclose(gap, half)
+
+
 def _written_out(value: float, before: str, expression: str) -> bool:
     """Whether the sentence already states `value` as a number of the model's own.
 
     A written number counts with or without its scale word, since the calculator works in
-    the units of the source ("$7,737,590 thousand" and 7,737,590). Years don't count, nor do
-    the expression's operands, so "from $100 million to $200 million, an increase of {c1}"
-    keeps its computed $100 million. A result under 1,000 counts only against an amount, a
-    number with a dollar sign or a scale word ("an increase of $204 million {c1}"), since a
-    small bare number, such as a percentage, matches by chance.
+    the units of the source ("$7,737,590 thousand" and 7,737,590), but only as the result
+    rounded to the digits it shows: "$1.7 billion" states 1,699,000,000, while "$32,765
+    million" doesn't state 32,700 million, a figure as close as a year's change often is.
+    Years don't count, nor do the expression's operands, so "from $100 million to $200
+    million, an increase of {c1}" keeps its computed $100 million. A result under 1,000
+    counts only against an amount, a number with a dollar sign or a scale word ("an
+    increase of $204 million {c1}"), since a small bare number, such as a percentage,
+    matches by chance.
     """
     operands = numbers_in(expression)
     for match in _WRITTEN.finditer(before):
-        digits, scale = float(match.group(1).replace(",", "")), match.group(2)
+        figure, scale = match.group(1), match.group(2)
+        digits = float(figure.replace(",", ""))
         if scale is None and digits.is_integer() and 1900 <= digits <= 2100:
             continue
         amount = scale is not None or before[: match.start()].rstrip().endswith("$")
         if abs(value) < 1000 and not amount:
             continue
-        readings = [digits, digits * _SCALES[scale.lower()]] if scale else [digits]
-        for written in readings:
-            if _close(written, abs(value)) and not any(_close(written, op) for op in operands):
+        for size in (1.0, _SCALES[scale.lower()]) if scale else (1.0,):
+            written = digits * size
+            if (
+                _close(written, abs(value))
+                and _rounds_to(abs(value) / size, figure)
+                and not any(_close(written, op) for op in operands)
+            ):
                 return True
     return False
 
@@ -207,11 +228,26 @@ def _in_raw_units(expression: str, raw: Sequence[float]) -> bool:
     return bool(operands) and all(any(_close(op, number) for number in raw) for op in operands)
 
 
+def _in_amount(text: str, start: int, end: int) -> bool:
+    """Whether the placeholder at text[start:end] is an amount's own figure, as in
+    "${c1} million" or "{c1}%": dropping it would leave "$ million" or "%" behind."""
+    return (
+        text[:start].rstrip().endswith("$")
+        or _SCALE_AFTER.match(text, end) is not None
+        or _PERCENT_AFTER.match(text, end) is not None
+    )
+
+
 def _drop_repeats(text: str, by_id: dict[str, Calculation]) -> str:
-    """The text without placeholders whose result the model already wrote out itself."""
+    """The text without placeholders whose result the model already wrote out itself.
+
+    A placeholder inside an amount is where the figure goes, never a copy, so it stays.
+    """
     for match in reversed(list(_PLACEHOLDER.finditer(text))):
         calculation = by_id.get(match.group(1))
         if calculation is None or calculation.value is None or match.group(2) is not None:
+            continue
+        if _in_amount(text, match.start(), match.end()):
             continue
         before = _sentence_before(text, match.start())
         if not _written_out(calculation.value, before, calculation.expression):
@@ -229,7 +265,8 @@ def fill(text: str, calculations: Sequence[Calculation], raw: Sequence[float] = 
     """The answer with each {cN} (or {cN*100}, and so on) replaced by its computed value.
 
     Three rules keep a computed figure readable where it lands. A result the model has
-    already written out itself, earlier in the same sentence, isn't repeated. A negative
+    already written out itself, earlier in the same sentence and to the digits it shows,
+    isn't repeated unless its placeholder is inside an amount ("${c1} million"). A negative
     result after words that already say it fell ("fell by", "a decline of") loses its minus
     sign. And a result of a million or more, computed only from `raw`, the numbers a source
     states in raw units (the facts database's dollars), is written in millions, billions or

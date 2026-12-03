@@ -103,6 +103,33 @@ def test_fill_doesnt_repeat_a_figure_the_model_wrote_out() -> None:
     )
 
 
+def test_fill_keeps_a_figure_that_is_only_close_to_one_written_before() -> None:
+    # Figures a year apart are often within half a percent; neither copies the other.
+    total = [run("c1", "20000 + 12100", 0)]
+    before = "Acme Corp's revenue was $32,150 million in fiscal 2023, compared with "
+
+    assert fill(before + "${c1} million in fiscal 2022 [1].", total) == (
+        before + "$32,100 million in fiscal 2022 [1]."
+    )
+    assert fill(before + "{c1} in fiscal 2022 [1].", total) == (
+        before + "32,100 in fiscal 2022 [1]."
+    )
+    # The same to the digits written, but a placeholder inside an amount is its figure.
+    near = [run("c1", "20.04 + 12.12", 2)]
+    assert fill("Revenue was $32.2 billion in 2023 and ${c1} billion in 2022 [1].", near) == (
+        "Revenue was $32.2 billion in 2023 and $32.16 billion in 2022 [1]."
+    )
+    share = [run("c1", "10 / 400 * 100", 1)]
+    assert fill("Acme Corp's $2.5 million charge was {c1}% of sales [1].", share) == (
+        "Acme Corp's $2.5 million charge was 2.5% of sales [1]."
+    )
+    # A result the model rounded is still its own copy.
+    rise = [run("c1", "6099000000 - 4400000000", 0)]
+    assert fill("Revenue rose by $1.7 billion {c1} to $6.1 billion [1].", rise) == (
+        "Revenue rose by $1.7 billion to $6.1 billion [1]."
+    )
+
+
 def test_fill_writes_large_results_and_falls_readably() -> None:
     changes = [run("c1", "6434000000-1248000000", 0), run("c2", "7747000000-8920000000", 0)]
     database = [1_248_000_000.0, 6_434_000_000.0, 7_747_000_000.0, 8_920_000_000.0]
