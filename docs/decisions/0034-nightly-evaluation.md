@@ -104,3 +104,7 @@ A review of the evaluation's code changed how a night is graded and kept, withou
 - **Faithful counts handed-on answers.** The share now counts every answer the doc agent or the hybrid wrote, those the data agent handed on included. Until the night of 29 November it counted the doc and hybrid routes only, about 0.01 to 0.02 low on 14 of the 16 nights, which aren't re-scored. The faithfulness check is prompt 2 from 3 December (its runs are named `-f2`).
 - **Waiting.** Every step exits 75 when a model call fails, the judges' and the SQL set's included, and each rerun's own time counts against the three hours. A failed step names the exception that ended its last attempt.
 - **Re-runs.** A scheduled run, or a re-run of one, is the week's full run, dated to its Sunday in IST, and its line replaces the one an earlier attempt kept.
+
+## Amendment (4 December 2026): kept on past GitHub's 60 days
+
+GitHub turns off a public repository's scheduled workflows after 60 days without activity in it, and the weekly run should outlast quiet months. `keepalive.yml` enables this workflow, the canary's and its own again through the API twice a month, which starts the 60 days again. A workflow turned off by hand stays off, so stopping the weekly run is still `gh workflow disable nightly.yml` ([runbook](../runbooks/nightly-eval.md#when-github-turns-the-schedules-off)). The models, the caps and the schedule are unchanged.
