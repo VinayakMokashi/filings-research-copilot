@@ -82,7 +82,10 @@ class Settings(BaseSettings):
     llm_small_model: str = "groq/openai/gpt-oss-20b"
     llm_fallback_models: str = Field(
         default="",
-        description="Comma-separated LiteLLM model ids tried in order when a role's model fails.",
+        description=(
+            "Comma-separated LiteLLM model ids tried in order when a role's model fails; "
+            "ignored while the paid fallback's daily cap (FRC_LLM_PAID_DAILY_USD) is above 0."
+        ),
     )
     # A paid fallback for the deployment (ADR-0033): when the role's model refuses a call
     # for quota reasons, the same role on these models, until the day's spend reaches this
