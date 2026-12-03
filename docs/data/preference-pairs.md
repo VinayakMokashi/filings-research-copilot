@@ -15,7 +15,7 @@
 
 | Field | What it holds |
 |---|---|
-| `prompt` | The answer prompt as chat messages: the doc agent's or the hybrid's instructions as the system message, then the question as read and the numbered sources. When the two answers came from different sources, or the sources weren't kept, only the question, as a user message |
+| `prompt` | The answer prompt as chat messages: the doc agent's or the hybrid's instructions as the system message, then the question as read and the numbered sources. A hybrid answer gets the prompt of the path that wrote it: the doc agent's on its one-filing path, the hybrid's on its split path. When the two answers came from different sources, the sources weren't kept, or a hybrid answer doesn't say its path, only the question, as a user message |
 | `chosen` | The better answer, as one assistant message: the text a reader saw |
 | `rejected` | The worse answer, the same way |
 
@@ -33,7 +33,7 @@
 | Source | Chosen | Rejected | Judged by |
 |---|---|---|---|
 | `retry` | The answer a reader picked over the second answer to its question, or the other way | The other answer; a pick of "neither" makes no pair | A reader |
-| `ratings` | An answer rated up | An answer rated down for the same question as read (at most 10 pairs a question) | Readers' ratings |
+| `ratings` | An answer rated up | An answer rated down for the same question as read (at most 10 pairs a question); a rating a reader changed counts once, as the last one | Readers' ratings |
 | `validator` | The revision that passed the validator's check | The draft the check sent back | The validator's model, the `small` role (ADR-0019) |
 
 Pairs whose two answers have the same text are dropped.

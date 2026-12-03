@@ -57,11 +57,15 @@ The `eval-history` branch holds:
 
 | File | Contents |
 |---|---|
-| `nightly/history.jsonl` | One line a night: the set, the commit, the models, the cost by model, the summary with intervals, the tests and the verdict |
+| `nightly/history.jsonl` | One line a night: the set, the commit, the models, the judge and the faithfulness check that graded it (`instruments`), the cost by model, the summary with intervals, the tests and the verdict |
 | `nightly/runs/<date>-<set>.json` | The same, with the per-question scores |
 | `nightly/latest-full.json` | The last complete full run, which the next nights are tested against |
 
 The project page draws the trend from `history.jsonl`. A partial night (cut short by its cap, or with a failed step) shows as a hollow point and draws no verdict.
+
+- **Correct, like for like.** Correct is tested only against a baseline the same judge graded. The baseline of 29 November predates the `instruments` record, so the full night of 6 December draws no verdict on correct and, when complete, becomes the first baseline with it.
+- **The judge's failures.** A verdict the judge failed to give (a reply it couldn't read, or cut off) is kept as `judge_error` and left out of correct; the summary counts them (`judge_errors`).
+- **Faithful.** The share counts every answer the doc agent or the hybrid wrote, those the data agent handed on to the doc agent included. The nights to 29 November counted the doc and hybrid routes only, reading about 0.01 to 0.02 low on 14 of the 16 nights; they aren't re-scored. The faithfulness check is prompt 2 from the night of 6 December.
 
 ## Drift
 
@@ -85,9 +89,9 @@ The issue lists each tested metric: the baseline, the night, the difference and 
 
 ## When a night fails
 
-- **Which step.** The job summary lists each step's exit code and spend. A failed step's line names its exception's class only: its log stays on the runner, since it could quote a question.
-- **A model stopped a step** (exit 75). The step ran again every ten minutes, carrying on where it stopped, until the night had waited three hours. The summary's "Run again" column counts the reruns.
-  - The error reads "a model's quota stayed spent" (most likely Groq's free quota for the small model) or "a model call kept failing" (an outage).
+- **Which step.** The job summary lists each step's exit code and spend. A failed step's line names the class of the exception that ended its last attempt, whatever it is called (`decimal.InvalidOperation`, say), never its message: its log stays on the runner, since it could quote a question.
+- **A model stopped a step** (exit 75). Every step stops this way when a model call fails (a spent quota, an outage), the judge's, the faithfulness check's and the SQL set's included, and carries on where it stopped when run again. The step ran again every ten minutes until the night had waited three hours; each rerun's own time counts against the three hours too, so a night whose quota stays spent stops waiting in time to be kept as partial. The summary's "Run again" column counts the reruns.
+  - The error reads "a model's quota stayed spent" (most likely Groq's free quota for the small model) or "a model call kept failing" (an outage), from the last attempt's output.
   - The night is partial and draws no verdict. Nothing needs doing unless it repeats.
   - A rerun the same day meets the same quota.
 - **Reproduce it** on the laptop with the same commit (above), where the step's log is at hand.

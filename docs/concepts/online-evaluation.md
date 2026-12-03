@@ -60,6 +60,7 @@ flowchart LR
    - **Where.** The per-question rows and the summary go to `nightly/runs/<date>-<set>.json` on the `eval-history` branch, and the summary alone to `nightly/history.jsonl`.
 6. **The verdict.**
    - **The tests.** Correct, answered, and the routing and SQL accuracies are each compared with the last complete full run, on the questions both answered, by a paired permutation test. The night's p-values are adjusted together (Holm).
+   - **Like for like.** Since 3 December 2026 a night records the judge and the faithfulness check that graded it (`instruments`), and correct is tested only against a baseline the same judge graded, so a change of judge never reads as the copilot's regression. A verdict the judge failed to give (`judge_error`) is left out of correct for the same reason.
    - **A regression** is a significant drop. It fails the run and opens an issue, or comments on the one already open.
    - **A night cut short** by its cap draws no verdict, since it answered other questions than planned.
 7. **The trend.** The project page reads `history.jsonl` from the branch and draws one panel a metric, each night with its interval.

@@ -29,22 +29,23 @@ flowchart LR
 1. **Three outcomes**, as in the FinanceBench paper: correct, incorrect, or refused. When the agent says its sources don't contain the answer, the outcome is "refused" without a judge call; every FinanceBench question is answerable from its filing, so a refusal never counts as correct.
 2. **What the judge sees**: the question (which carries the units: "in USD millions"), the reference answer, FinanceBench's note on how the reference was reached when there is one, and the candidate answer with its citation markers removed, since "[2]" means nothing without the sources.
 3. **The rubric** (`RUBRIC`): numbers match when they are equal at the reference's precision or within 1%; units and notation can differ; a judgement must reach the same conclusion, and a figure the answer gives for something the reference also quantifies must match it; every part of a multi-part question must match; extra detail is fine unless it contradicts the reference.
-4. **Arithmetic in code** (`closest_figures`). For each figure in the reference, the closest figure in the answer and their distance, after allowing for thousands, millions and billions and for percentages written as fractions:
+4. **Arithmetic in code** (`closest_figures`). For each figure in the reference, the closest figure in the answer and their distance, after allowing for thousands, millions and billions and for percentages written as fractions. A plain figure is scaled up to meet a percentage, and a percentage down to meet a plain figure, never the reverse, so "$1577.00" never reads as 0.00% from "15.77%". A number is read whole, with any scale letter ("$1.5B" is 1.5, never 1). Figures keep their signs ("-1.5%", "(1,234)", "-$45"); the distance compares sizes, since an answer may write a fall as "fell by 3.2%", and a line says when the signs differ:
 
    ```
    Computed comparisons:
    - reference 8.70, closest candidate figure 8.738: 0.44% apart
    ```
 
-   The judge applies the 1% rule to these distances and decides itself whether the two figures measure the same thing. Bare years, quarters and names such as "3M" are not figures.
+   The judge applies the 1% rule to these distances and decides itself whether the two figures measure the same thing. Bare years, quarters and names such as "3M" are not figures, nor are the numbers of forms, notes, pages, items, sections and exhibits ("10-K", "Note 12", "page 45").
 5. **A different model family.** Models tend to rate text like their own more highly (Zheng et al., 2023), so the default judge is the fast role's Qwen model, not the gpt-oss model that wrote the answers.
-6. **One JSON verdict** with a one-sentence reason, at temperature 0. A reply that can't be parsed counts as incorrect, with the error recorded, so a judge failure never flatters the agent.
+6. **One JSON verdict** with a one-sentence reason, at temperature 0. A reply that can't be parsed counts as incorrect, with the error recorded, so a judge failure never flatters the agent. Each judged row also marks such a verdict (`judge_error`), so the nightly evaluation leaves it out of its correct share rather than count the judge's failure as the copilot's regression.
 
 **Checking the judge** (`copilot.eval.labels`, `poe label-sample`, `poe judge-agreement`):
 
 1. A fixed-seed sample of 44 dev questions, stratified by question type, is drawn before any answer is judged, and the agent answers those questions first. Answered ones get a reference label; refusals need none.
 2. The labeller, ideally a person, sees what the judge sees, including the computed comparisons, and applies the same rubric, but never sees the judge's verdict. Labels are correct, incorrect or unsure; unsure ones are left out of the agreement, and each label records who made it. The labels here came from a stronger model (a Claude model) given the same page, not from a person.
 3. Agreement is reported two ways: the share of answers where judge and labeller agree, and **Cohen's kappa**, which corrects that share for the agreement two raters would reach by chance given how often each says "correct". With 70% of answers correct, a judge that always says "correct" agrees 70% of the time and scores a kappa of 0.
+4. **Two judges** (`poe compare-judges`) are compared only on the answers both of them read. A verdict given without a model call (the judge's "refused", or a faithfulness check of an answer that cites nothing) always agrees with another such verdict, so those answers are left out, and the result counts them (`left_out_without_a_model_call`). The brief jury leaves out empty briefs the same way, and scores both judges per brief, as the run scores its rubric (`rubric_basis`).
 
 ## Where it lives in the code
 
