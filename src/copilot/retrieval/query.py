@@ -57,6 +57,10 @@ ALIASES: dict[str, tuple[str, ...]] = {
 }
 # Names that are also ordinary words: matched only with their capitalisation.
 CASE_SENSITIVE = frozenset({"Block", "Square", "Coke"})
+# A name that starts with a digit, such as 3M, is an amount after a currency sign or a
+# decimal point ("$3M", "US$ 3M", "$1.3M"), not the company.
+_CURRENCY = r"[$\N{EURO SIGN}\N{POUND SIGN}]"
+_NOT_AN_AMOUNT = rf"(?<!{_CURRENCY})(?<!{_CURRENCY}\s)(?<!\d\.)"
 
 _MONTHS = {
     name: number
@@ -178,6 +182,8 @@ class CompanyMatcher:
             for variant in variants:
                 flags = 0 if variant in CASE_SENSITIVE else re.I
                 body = re.escape(variant).replace(r"\ ", r"\s+")
+                if variant[:1].isdigit():
+                    body = _NOT_AN_AMOUNT + body
                 patterns.append((name, re.compile(rf"(?<![\w&]){body}(?:'s|s')?(?![\w&])", flags)))
             ticker = tickers.get(name)
             if ticker and len(ticker) >= 3:
