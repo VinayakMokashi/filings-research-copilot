@@ -124,6 +124,37 @@ def test_renumber_maps_citations_and_drops_unknown_ones() -> None:
     assert brief.renumber("A [1]. B [2][3].", {1: 4, 2: 5}) == "A [4]. B [5]."
 
 
+def test_renumber_maps_each_number_of_a_citation_list() -> None:
+    text = "A [1, 2]. B [1,2]. C [2, 3]. D [3]."
+
+    assert brief.renumber(text, {1: 7, 2: 8}) == "A [7][8]. B [7][8]. C [8]. D."
+    assert brief.renumber("A [1, 2].", {1: 3, 2: 3}) == "A [3]."
+
+
+def test_a_section_citing_a_list_cites_its_own_pages_in_the_brief() -> None:
+    listed = _answer(
+        "Acme revenue 2022?",
+        "Revenue was $10.0 billion and rose 5% on higher prices [1, 2].",
+        RESULTS.sources,
+        [1, 2],
+    )
+    risks_first = PLAN | {"sections": PLAN["sections"][::-1]}
+    llm = planner_and_editor(risks_first, "Revenue rose 5% [2].")
+    crew = brief.BriefCrew(
+        Specialist({"Acme risks 2022?": RISKS}),
+        Specialist({"Acme revenue 2022?": listed}),
+        llm,
+        llm,
+        workers=1,
+    )
+
+    result = crew.run("Write a brief on Acme's 2022.")
+
+    assert result.texts[1] == "Revenue was $10.0 billion and rose 5% on higher prices [2][3]."
+    assert [s.text for s in result.sources] == [SHARED.text] + [s.text for s in RESULTS.sources]
+    assert [c["number"] for c in result.citations] == [1, 2, 3]
+
+
 def test_merge_sources_numbers_a_shared_page_once() -> None:
     first = brief.Section(brief.SectionPlan(heading="A", question="a"), RISKS)
     second = brief.Section(
