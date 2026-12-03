@@ -110,7 +110,7 @@ class FakeData:
 
 
 class FakeHybrid:
-    def answer(self, question: str) -> HybridAnswer:
+    def answer(self, question: str, avoid: str | None = None) -> HybridAnswer:
         text = "Revenue rose to $31.6 billion [1] as membership grew [2]."
         page = Source(2, PAGE.doc_name, PAGE.page, PAGE.label, PAGE.text, PAGE.tokens)
         return HybridAnswer(
@@ -286,8 +286,8 @@ def test_a_writer_reply_off_the_schema_asks_again_instead_of_refusing() -> None:
 
 def test_a_hybrid_whose_writer_reply_is_unreadable_still_shows_its_figures() -> None:
     class Unwritten(FakeHybrid):
-        def answer(self, question: str) -> HybridAnswer:
-            found = super().answer(question)
+        def answer(self, question: str, avoid: str | None = None) -> HybridAnswer:
+            found = super().answer(question, avoid)
             return HybridAnswer(unwritten("Revenue rose [1]."), found.data, found.retrieval)
 
     components = parts(["hybrid"])
