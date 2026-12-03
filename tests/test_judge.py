@@ -70,6 +70,37 @@ def test_figures_keep_their_signs() -> None:
     assert figures("(2020)") == []  # a year in brackets, not a negative figure
 
 
+def test_a_figure_is_read_whole_with_its_scale() -> None:
+    text = "It was $1.58B, 2.4bn, $2.4M, 1.5K, 12.5mn, 4.2X and $15B, though 3M's 10K is none."
+
+    found = [(f.text, f.value) for f in figures(text)]
+
+    assert found == [
+        ("1.58B", 1.58),
+        ("2.4bn", 2.4),
+        ("2.4M", 2.4),
+        ("1.5K", 1.5),
+        ("12.5mn", 12.5),
+        ("4.2X", 4.2),
+        ("15B", 15.0),  # a whole number takes a scale after a currency sign only
+    ]
+    assert comparisons("$1577.00", "Capex was $1.58B in 2018 [1].").endswith(
+        "- reference 1577.00, closest candidate figure 1.58B: 0.19% apart"
+    )
+
+
+def test_forms_notes_and_pages_hold_no_figures() -> None:
+    text = (
+        "Per the 10-K, an 8-K, Form 10-Q, Form S-1, Form 4, Note 12, page 45, Item 7, Item 7A, "
+        "Section 404 and Exhibit 99.1, after COVID-19, the margin was 12%."
+    )
+
+    assert [f.text for f in figures(text)] == ["12%"]
+    assert comparisons("10%", "Per the 10-K, the margin was 12% [1].").endswith(
+        "- reference 10%, closest candidate figure 12%: 20.00% apart"
+    )
+
+
 def test_a_sign_never_hides_behind_the_distance() -> None:
     fell, rose = Figure("-1.5%", -1.5, True), Figure("1.5%", 1.5, True)
 
