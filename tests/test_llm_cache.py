@@ -9,6 +9,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import pytest
+from structlog.testing import capture_logs
+
 from copilot.llm import FakeLLM, LLMResponse, Message, ModelRole, user
 from copilot.llm.cache import CachedLLM, cache_key
 
@@ -42,6 +45,57 @@ def test_a_line_cut_short_is_skipped_not_fatal(tmp_path: Path) -> None:
     CachedLLM(FakeLLM(["kept"]), path, MODELS).complete([user("q")])
     with path.open("a", encoding="utf-8") as out:
         out.write('{"key": "abc", "response": {"te')
+
+    cache = CachedLLM(FakeLLM([]), path, MODELS)
+
+    assert cache.skipped == 1
+    assert cache.complete([user("q")]).text == "kept"
+
+
+def test_a_line_cut_inside_a_character_is_skipped_with_a_warning(tmp_path: Path) -> None:
+    path = tmp_path / "llm.jsonl"
+    first_run = CachedLLM(FakeLLM(["kept", "Revenue rose 5% — on pricing"]), path, MODELS)
+    first_run.complete([user("q")])
+    first_run.complete([user("cut")])
+    data = path.read_bytes()
+    path.write_bytes(data[: data.index("—".encode()) + 1])  # killed inside the em dash
+
+    with capture_logs() as logs:
+        after_the_kill = CachedLLM(FakeLLM(["new"]), path, MODELS)
+    after_the_kill.complete([user("new")])  # appended right after the cut line
+    next_run = CachedLLM(FakeLLM([]), path, MODELS)
+    reader = CachedLLM(FakeLLM([]), tmp_path / "own.jsonl", MODELS, also_read=[path])
+
+    assert logs == [
+        {"event": "llm.cache.unreadable", "log_level": "warning", "path": str(path), "lines": 1}
+    ]
+    assert (after_the_kill.skipped, next_run.skipped, reader.skipped) == (1, 1, 1)
+    assert next_run.complete([user("q")]).text == "kept"
+    assert reader.complete([user("q")]).text == "kept"
+
+
+_REPLY = asdict(LLMResponse(text="x", role="fast", model="groq/qwen", latency_s=0.0))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "[]",
+        "{}",
+        '"text"',
+        "null",
+        '{"key": "k"}',
+        '{"key": "k", "response": "text"}',
+        '{"key": "k", "response": {"text": "and no other field"}}',
+        json.dumps({"key": "k", "response": {**_REPLY, "unknown": 1}}),
+        json.dumps({"key": ["k"], "response": _REPLY}),
+    ],
+)
+def test_a_line_of_another_shape_is_skipped(tmp_path: Path, line: str) -> None:
+    path = tmp_path / "llm.jsonl"
+    CachedLLM(FakeLLM(["kept"]), path, MODELS).complete([user("q")])
+    with path.open("a", encoding="utf-8") as out:
+        out.write(line + "\n")
 
     cache = CachedLLM(FakeLLM([]), path, MODELS)
 

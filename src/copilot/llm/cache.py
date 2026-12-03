@@ -7,7 +7,8 @@ stored response (marked `cached=True`) instead of calling the model.
 
 Entries are appended to a JSON Lines file as they arrive, so an interrupted run keeps
 everything it has paid for. A line that can't be read, such as one cut short when a run
-was killed mid-write, is skipped and counted, and the call it held is made again.
+was killed mid-write (even inside a character), or JSON of another shape, is skipped,
+counted and logged as a warning, and the call it held is made again.
 `also_read` names other cache files to answer from without writing to them, so a run can
 replay calls another run made while keeping its own new calls apart, in a file no other
 process appends to.
@@ -33,6 +34,9 @@ from typing import Any
 
 from copilot.llm.base import LLMClient, LLMResponse, Message, ModelRole
 from copilot.llm.gateway import model_params
+from copilot.logs import get_logger
+
+log = get_logger(__name__)
 
 
 def cache_key(model: str, messages: Sequence[Message], params: Mapping[str, Any]) -> str:
@@ -43,6 +47,20 @@ def cache_key(model: str, messages: Sequence[Message], params: Mapping[str, Any]
     }
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(blob).hexdigest()
+
+
+def _entry(line: bytes) -> tuple[str, dict[str, Any]] | None:
+    """A file line's key and stored response, or None for a line that can't be read: one
+    cut short, even inside a character, or one of another shape."""
+    try:
+        record = json.loads(line.decode("utf-8"))
+        key, response = record["key"], record["response"]
+        LLMResponse(**response)  # every field a reply needs, and no other
+    except (ValueError, TypeError, KeyError):  # ValueError: not UTF-8, or not JSON
+        return None
+    if not isinstance(key, str) or not isinstance(response, dict):
+        return None
+    return key, response
 
 
 class CachedLLM:
@@ -69,16 +87,21 @@ class CachedLLM:
     def _load(self, path: Path) -> None:
         if not path.exists():
             return
-        with path.open(encoding="utf-8") as lines:
+        unreadable = 0
+        # Bytes, decoded line by line: a line cut inside a character spoils only itself.
+        with path.open("rb") as lines:
             for line in lines:
                 if not line.strip():
                     continue
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError:
-                    self.skipped += 1
+                entry = _entry(line)
+                if entry is None:
+                    unreadable += 1
                     continue
-                self._entries[record["key"]] = record["response"]
+                key, response = entry
+                self._entries[key] = response
+        if unreadable:
+            self.skipped += unreadable
+            log.warning("llm.cache.unreadable", path=str(path), lines=unreadable)
 
     def _key(
         self,
