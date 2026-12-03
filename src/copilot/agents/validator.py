@@ -192,6 +192,7 @@ def verdict_record(verdict: Faithfulness) -> dict[str, Any]:
         "assessments": sum(labelled(s.text) for s in verdict.checks),
         "sentences": len(verdict.checks),
         "supported": verdict.supported_sentences,
+        "verified": verified(verdict),
         "failing": [dataclasses.asdict(sentence) for sentence in failing(verdict)],
         "model": verdict.model,
         "error": verdict.error,

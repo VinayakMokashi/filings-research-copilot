@@ -709,6 +709,20 @@ def test_only_the_revisions_written_are_counted() -> None:
     assert len(writer.calls) == 2
 
 
+def test_a_worse_revision_never_costs_what_an_earlier_draft_verified() -> None:
+    checker = FakeLLM([HALF, FAIL, FAIL])
+    writer = FakeLLM(
+        [revision("Netflix expects to lead the market [1]."), revision("Netflix will win [1].")]
+    )
+    pilot = copilot(["doc"], doc=FakeDoc(answer(TWO)), checker=checker, writer=writer)
+
+    response = pilot.ask("What risks does Netflix name?", thread_id="t")
+
+    assert response["answered"] is True
+    assert response["text"] == "Netflix names intense competition as a risk [1]."
+    assert response["validation"] == CUT | {"revisions": 2}
+
+
 def test_an_accepted_assessment_never_goes_out_without_its_facts() -> None:
     text = "Netflix's operating margin was 20% [1]. Assessment: the margin is healthy [1]."
     verdict = {

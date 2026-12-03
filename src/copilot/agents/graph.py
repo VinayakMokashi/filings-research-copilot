@@ -498,11 +498,22 @@ def after_validation(state: CopilotState) -> str:
     return "revise" if state.get("validation", {}).get("next") == "revise" else "respond"
 
 
+def better(held: dict[str, Any] | None, latest: dict[str, Any]) -> dict[str, Any]:
+    """Of two failing drafts, each cut to what its check verified, the one to keep: the one
+    with more sentences of fact verified, or the newer on a tie, since a revision is written
+    to mend the older's failing sentences. A revision that drops a verified sentence and
+    fails again then never costs the answer what an earlier draft had verified."""
+    if held is not None and held["check"]["verified"] > latest["check"]["verified"]:
+        return held
+    return latest
+
+
 def cut(state: CopilotState, kept: dict[str, Any]) -> dict[str, Any]:
     """The answer cut to the sentences its check verified, once revising is over: the last
     revision failed its check too, or revise wrote nothing new (a refusal set aside, or a
-    failed call). `kept` holds the cut draft's changes, the sentences cut and its check, so
-    the check in hand does the cutting and the same text is never sent to be checked again.
+    failed call). `kept` holds the best cut draft so far (`better`): its changes, the
+    sentences cut and its check, so the check in hand does the cutting and the same text is
+    never sent to be checked again.
     """
     result = state["result"]
     trimmed = to_answer(result["answer"] | kept["answer"], state["standalone"])
@@ -749,7 +760,8 @@ def build_graph(
         if passes(verdict):
             return {"validation": checked}
         trimmed, dropped = trim(answer, verdict)
-        kept = {"answer": changes(trimmed), "unverified": dropped, "check": checked}
+        latest = {"answer": changes(trimmed), "unverified": dropped, "check": checked}
+        kept = better(held.get("kept"), latest)
         if revisions < MAX_REVISIONS:
             return {"validation": checked | {"next": "revise", "kept": kept}}
         return cut(state, kept)
