@@ -17,8 +17,11 @@ import pytest
 
 from copilot.config import Settings
 from copilot.eval.financebench import Question
+from copilot.eval.nightly import set_rows
 from copilot.eval.report import RETRY_LATER
-from copilot.llm import FakeLLM, LLMError, Message, ModelRole
+from copilot.eval.sql import SqlQuestion
+from copilot.llm import FakeLLM, LLMClient, LLMError, Message, ModelRole, user
+from copilot.llm.pacing import PacedLLM
 
 SCRIPTS = ("run_copilot", "answer_questions", "judge_answers", "check_faithfulness")
 RecordFactory = Callable[..., dict[str, Any]]
@@ -257,3 +260,86 @@ def test_a_model_that_stops_a_judging_run_ends_it_to_run_again_later(
     assert code == 0
     assert len(again.calls) == 2  # it carried on where it stopped
     assert len(kept.read_text("utf-8").splitlines()) == 4
+
+
+# --- A model that fails the data agent --------------------------------------------------
+
+SQL_QUESTIONS = [
+    SqlQuestion(
+        id=f"s0{number}",
+        difficulty="easy",
+        category="lookup",
+        question=f"What was Acme Corp's widget revenue in fiscal 203{number}?",
+        gold_sql="SELECT 1",
+        answerable=True,
+        expected=[[1.0]],
+        split="dev",
+    )
+    for number in (1, 2, 3)
+]
+
+
+class StandInPipeline:
+    """Asks the model once a question, and reports a failed call as text2sql-analyst does:
+    an `error` answer with no SQL."""
+
+    def __init__(self, client: LLMClient) -> None:
+        self.client = client
+
+    def ask(self, question: str, analyze: bool = True) -> SimpleNamespace:
+        try:
+            self.client.complete([user(question)], role="strong")
+        except LLMError as exc:
+            return SimpleNamespace(
+                status="error",
+                rate_limited=exc.rate_limited,
+                sql=None,
+                message=f"The language model request failed: {exc}",
+                tables_used=[],
+                attempts=[],
+            )
+        return SimpleNamespace(
+            status="ok",
+            rate_limited=False,
+            sql="SELECT 1",
+            message="",
+            tables_used=["annual_values"],
+            attempts=[SimpleNamespace(error=None)],
+        )
+
+
+def test_a_model_failure_stops_the_sql_run_instead_of_scoring_it_wrong(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = script("run_sql_agent")
+    settings = Settings(_env_file=None, data_dir=tmp_path)
+    model = stops_after(1, "SELECT 1")
+    monkeypatch.setattr(module, "get_settings", lambda: settings)
+    monkeypatch.setattr(module.sql, "load_questions", lambda split, **kwargs: SQL_QUESTIONS)
+    monkeypatch.setattr(module, "batch_client", lambda settings: PacedLLM(model, pause_s=0.0))
+    monkeypatch.setattr(
+        module, "build_pipeline", lambda settings, client, linking: StandInPipeline(client)
+    )
+
+    code = module.main(["--run", "trial", "--results-dir", str(tmp_path / "results")])
+
+    assert code == RETRY_LATER
+    trace = tmp_path / "results" / "sql" / "trial" / "dev" / "trace.jsonl"
+    # s02's failed call is no answer: it is asked again when the run resumes
+    assert [json.loads(line)["id"] for line in trace.read_text("utf-8").splitlines()] == ["s01"]
+
+
+def test_a_nights_sql_rows_keep_the_agents_status(tmp_path: Path) -> None:
+    fields = script("nightly_eval").SQL_FIELDS
+    items = tmp_path / "sql" / "nightly-2031-01-05-full-sql" / "dev" / "items.jsonl"
+    items.parent.mkdir(parents=True)
+    rows = [
+        {"id": "s01", "accuracy": 1.0, "status": "ok", "sql": "SELECT 1", "category": "lookup"},
+        {"id": "s02", "accuracy": 0.0, "status": "error", "sql": "", "category": "lookup"},
+    ]
+    items.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    kept = set_rows(tmp_path, "sql", "nightly-2031-01-05-full-sql", fields)
+
+    assert [(row["id"], row["status"]) for row in kept] == [("s01", "ok"), ("s02", "error")]
+    assert all("sql" not in row for row in kept)  # only the set's fields and the score
