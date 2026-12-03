@@ -1,0 +1,513 @@
+{
+ "question": "How did Boeing's R&D spending change from 2018 to 2022, and what does its 2022 10-K say drove the change?",
+ "asked_at": "2026-12-03T02:31:39+00:00",
+ "thread_id": "c028fdf16aad44adbba13ac9ea075d74",
+ "seconds": 59.47,
+ "events": [
+  {
+   "t": 40.985,
+   "type": "meta",
+   "data": {
+    "request_id": "24449a71107647ea939c20d62fe7e9af",
+    "thread_id": "c028fdf16aad44adbba13ac9ea075d74"
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:20.627+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "rewrite"
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:20.630+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "rewrite",
+    "event": "standalone",
+    "standalone": "How did Boeing's R&D spending change from 2018 to 2022, and what does its 2022 10-K say drove the change?",
+    "rewritten": false,
+    "turns": 0,
+    "notes": 0,
+    "error": null
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:20.631+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "rewrite",
+    "ms": 3.7,
+    "error": null
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:20.632+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "understand"
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:20.634+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "understand",
+    "event": "cues",
+    "companies": [
+     "Boeing"
+    ],
+    "years": [
+     2018,
+     2022
+    ],
+    "quarters": [],
+    "forms": [
+     "10k"
+    ]
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:20.636+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "understand",
+    "ms": 3.4,
+    "error": null
+   }
+  },
+  {
+   "t": 40.985,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:20.637+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "route"
+   }
+  },
+  {
+   "t": 42.297,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:21.980+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "route",
+    "event": "route",
+    "route": "hybrid",
+    "router": "cascade",
+    "model": "groq/openai/gpt-oss-120b",
+    "reason": "Needs both the R&D spending figures and the 10-K narrative explaining the change",
+    "confidence": 0.0276,
+    "error": null
+   }
+  },
+  {
+   "t": 42.297,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:21.982+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "route",
+    "event": "usage",
+    "tokens_by_model": {
+     "groq/openai/gpt-oss-120b": [
+      1010,
+      100
+     ]
+    },
+    "cost_usd": 0.0002115,
+    "seconds": 1.341
+   }
+  },
+  {
+   "t": 42.297,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:21.983+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "route",
+    "ms": 1346.6,
+    "error": null
+   }
+  },
+  {
+   "t": 42.297,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:21.985+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "hybrid"
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:38.508+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "hybrid",
+    "event": "answer",
+    "path": "split",
+    "figures_question": "What were Boeing's research and development expenses for fiscal years 2018, 2019, 2020, 2021, and 2022?",
+    "reasons_question": "What does Boeing's 2022 Form 10‑K say drove the change in its R&D spending?",
+    "answered": true,
+    "retried": true,
+    "data_status": "ok",
+    "database_cited": true,
+    "pages_cited": true,
+    "similarity": 0.74900424
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:38.510+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "hybrid",
+    "event": "usage",
+    "tokens_by_model": {
+     "groq/openai/gpt-oss-120b": [
+      5952,
+      1426
+     ],
+     "groq/qwen/qwen3.8-27b": [
+      2611,
+      504
+     ],
+     "cerebras/gpt-oss-120b": [
+      5817,
+      923
+     ]
+    },
+    "cost_usd": 0.0085814,
+    "seconds": 16.518
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:38.513+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "hybrid",
+    "ms": 16528.1,
+    "error": null
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:38.515+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "synthesise"
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:38.517+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "synthesise",
+    "event": "draft",
+    "kind": "hybrid",
+    "answered": true,
+    "citations": 3
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:38.518+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "synthesise",
+    "ms": 3.3,
+    "error": null
+   }
+  },
+  {
+   "t": 58.985,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:38.519+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "validate"
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:39.084+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "validate",
+    "event": "verdict",
+    "faithful": true,
+    "sentences": 2,
+    "supported": 2,
+    "revisions": 0
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:39.085+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "validate",
+    "event": "usage",
+    "tokens_by_model": {
+     "groq/openai/gpt-oss-20b": [
+      1652,
+      363
+     ]
+    },
+    "cost_usd": 0.0002328,
+    "seconds": 0.562
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:39.086+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "validate",
+    "ms": 567.0,
+    "error": null
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:39.088+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "respond"
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:39.090+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "respond",
+    "ms": 2.0,
+    "error": null
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "start",
+   "data": {
+    "ts": "2026-12-03T02:32:39.092+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "start",
+    "node": "remember"
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "event",
+   "data": {
+    "ts": "2026-12-03T02:32:39.094+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "event",
+    "node": "remember",
+    "event": "skipped",
+    "reason": "anonymous"
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "end",
+   "data": {
+    "ts": "2026-12-03T02:32:39.095+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "end",
+    "node": "remember",
+    "ms": 3.1,
+    "error": null
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "response",
+   "data": {
+    "ts": "2026-12-03T02:32:39.099+00:00",
+    "run": "c7a0bea02cbe",
+    "thread": "c028fdf16aad44adbba13ac9ea075d74",
+    "turn": 1,
+    "type": "response",
+    "question": "How did Boeing's R&D spending change from 2018 to 2022, and what does its 2022 10-K say drove the change?",
+    "standalone": "How did Boeing's R&D spending change from 2018 to 2022, and what does its 2022 10-K say drove the change?",
+    "route": "hybrid",
+    "text": "Boeing's research and development expense was $3.269 billion in fiscal 2018 and $2.852 billion in fiscal 2022, representing a decrease of $417 million[1][4][1]. The 2022 Form 10‑K states that R&D expense increased by $94 million in 2022, primarily due to enterprise investments in product development[7].",
+    "answered": true,
+    "missing": "",
+    "citations": [
+     {
+      "number": 1,
+      "label": "Facts database: a query over XBRL figures as first reported",
+      "doc_name": "facts-database",
+      "page": -1
+     },
+     {
+      "number": 4,
+      "label": "Boeing, Form 10-K for fiscal 2018, PDF page 25",
+      "doc_name": "BOEING_2018_10K",
+      "page": 24
+     },
+     {
+      "number": 7,
+      "label": "Boeing, Form 10-K for fiscal 2022, PDF page 26",
+      "doc_name": "BOEING_2022_10K",
+      "page": 25
+     }
+    ],
+    "sql": "SELECT \n    av.fiscal_year,\n    ROUND(av.value, 2) AS r_and_d_expense\nFROM annual_values AS av\nJOIN companies AS c ON av.cik = c.cik\nWHERE c.name = 'Boeing'\n  AND av.metric = 'research_and_development'\n  AND av.fiscal_year BETWEEN 2018 AND 2022\nORDER BY av.fiscal_year",
+    "table": {
+     "columns": [
+      "fiscal_year",
+      "r_and_d_expense"
+     ],
+     "rows": [
+      [
+       2018,
+       3269000000.0
+      ],
+      [
+       2019,
+       3219000000.0
+      ],
+      [
+       2020,
+       2476000000.0
+      ],
+      [
+       2021,
+       2249000000.0
+      ],
+      [
+       2022,
+       2852000000.0
+      ]
+     ],
+     "truncated": false
+    },
+    "chart": {
+     "kind": "line",
+     "y": "r_and_d_expense",
+     "x": "fiscal_year"
+    },
+    "handoff": null,
+    "brief": null,
+    "arm": null,
+    "validation": {
+     "faithful": true,
+     "checked": true,
+     "revisions": 0
+    }
+   }
+  },
+  {
+   "t": 59.469,
+   "type": "done",
+   "data": {
+    "request_id": "24449a71107647ea939c20d62fe7e9af",
+    "thread_id": "c028fdf16aad44adbba13ac9ea075d74"
+   }
+  }
+ ]
+}
