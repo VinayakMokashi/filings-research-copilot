@@ -17,7 +17,8 @@ Three sources:
 
 - `retry`: a reader's pick between an answer and its second answer ("neither" makes no
   pair);
-- `ratings`: an answer rated up against one rated down, for the same question as read;
+- `ratings`: an answer rated up against one rated down, for the same question as read (a
+  rating a reader changed counts once, as the last one);
 - `validator`: the revision that passed the validator's check against the draft that
   failed it, judged by the validator's model, not a person.
 """
@@ -131,11 +132,43 @@ def retry_pairs(preferences: Iterable[Mapping[str, Any]]) -> list[Pair]:
     return pairs
 
 
+def _rated(rating: Mapping[str, Any]) -> str | None:
+    """The request whose answer a rating rates, from the rating or the exchange it keeps."""
+    exchange = rating.get("exchange")
+    found = rating.get("request_id") or (
+        exchange.get("request_id") if isinstance(exchange, Mapping) else None
+    )
+    return str(found) if found else None
+
+
+def _stored(rating: Mapping[str, Any]) -> str:
+    """When a rating was stored, as text in time order ("2026-12-03 12:00:05+00:00")."""
+    return str(rating.get("created") or "")
+
+
+def latest_ratings(feedback: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Each answer's last rating, in the order given: a reader who changes a rating sends
+    it again for the same request, and only the last one stands. Ratings are ordered by
+    when they were stored (`created`, a time or its text, as a copy keeps it), and as given
+    when that doesn't tell them apart; a rating that names no request stands alone."""
+    ratings = list(feedback)
+    last: dict[str, int] = {}
+    for position, rating in enumerate(ratings):
+        request = _rated(rating)
+        if request is None:
+            continue
+        held = last.get(request)
+        if held is None or _stored(rating) >= _stored(ratings[held]):
+            last[request] = position
+    kept = set(last.values())
+    return [rating for n, rating in enumerate(ratings) if _rated(rating) is None or n in kept]
+
+
 def rating_pairs(feedback: Iterable[Mapping[str, Any]]) -> list[Pair]:
     """Pairs from answers rated up and down for the same question as read, at most
-    `MAX_PAIRS_A_QUESTION` a question."""
+    `MAX_PAIRS_A_QUESTION` a question; a changed rating counts once, as the last one."""
     by_question: dict[str, dict[str, list[Mapping[str, Any]]]] = {}
-    for rating in feedback:
+    for rating in latest_ratings(feedback):
         exchange = rating.get("exchange")
         if not exchange or rating.get("rating") not in ("up", "down"):
             continue
@@ -171,9 +204,10 @@ def validator_pair(
 
 
 def exchange_validator_pairs(feedback: Iterable[Mapping[str, Any]]) -> list[Pair]:
-    """Validator pairs from the exchanges kept with ratings, whatever their rating."""
+    """Validator pairs from the exchanges kept with ratings, whatever their rating, one for
+    each answer however often it was rated."""
     pairs = []
-    for rating in feedback:
+    for rating in latest_ratings(feedback):
         exchange = rating.get("exchange") or {}
         if exchange.get("revisions"):
             pair = validator_pair(
