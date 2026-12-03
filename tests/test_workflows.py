@@ -494,3 +494,18 @@ def test_a_change_to_anything_the_images_hold_is_deployed(paths: Callable[[], li
             continue
         inside = path + "/any.py" if (ROOT / path).is_dir() else path
         assert module.holds_image_change([inside]), path
+
+
+# --- The images CI builds ---------------------------------------------------------------
+
+
+def test_ci_runs_the_ui_script_in_the_ui_image_not_only_its_imports() -> None:
+    check = step(workflow("ci.yml")["jobs"]["images"], "Check")["run"]
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    # The script the image serves (its CMD runs it from /app), run headless inside it
+    assert "streamlit run src/copilot/ui/app.py" in dockerfile
+    assert "filings-copilot-ui:ci python - <<'EOF'" in check
+    assert 'AppTest.from_file("/app/src/copilot/ui/app.py"' in check
+    assert "raise SystemExit(0 if app.title and not app.exception else 1)" in check
+    assert (ROOT / "src" / "copilot" / "ui" / "app.py").is_file()
