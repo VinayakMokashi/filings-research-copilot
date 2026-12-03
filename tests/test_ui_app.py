@@ -215,6 +215,42 @@ def test_a_thumbs_down_offers_another_answer_and_keeps_the_pick(
     assert not app.radio  # picked once
 
 
+def test_a_changed_rating_is_kept_and_offers_another_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[tuple[Any, ...]] = []
+
+    def ask(
+        self: CopilotClient,
+        question: str,
+        thread_id: str | None = None,
+        *,
+        brief: bool = False,
+        retry_of: str | None = None,
+    ) -> Iterator[Event]:
+        yield Event("meta", {"request_id": "r1", "thread_id": "t1"})
+        yield Event("response", DOC_ANSWER)
+
+    def feedback(self: CopilotClient, *args: Any) -> bool:
+        sent.append(args)
+        return True
+
+    monkeypatch.setattr(CopilotClient, "ask", ask)
+    monkeypatch.setattr(CopilotClient, "feedback", feedback)
+    monkeypatch.setattr(CopilotClient, "ready", lambda self: {"ready": True, "checks": {}})
+
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.chat_input[0].set_value("What risks does Netflix name?").run()
+    app.feedback[0].set_value(1).run()  # thumbs up
+    assert not [b for b in app.button if b.label == "Try another answer"]
+    app.feedback[0].set_value(0).run()  # a change of mind: thumbs down
+    app.run()
+
+    assert not app.exception
+    assert sent == [("t1", 1, "up", "r1"), ("t1", 1, "down", "r1")]  # each kept once
+    assert app.button(key="retry-1").label == "Try another answer"
+
+
 def test_a_data_answer_offers_no_second_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(CopilotClient, "ask", fake_ask)
     monkeypatch.setattr(CopilotClient, "feedback", lambda self, *args: True)
