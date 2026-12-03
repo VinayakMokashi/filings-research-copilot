@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import time
 from collections import Counter
@@ -82,6 +83,18 @@ def read_records(path: Path) -> dict[str, dict[str, Any]]:
             continue  # a line cut short by a kill; that question runs again
         records[record["id"]] = record
     return records
+
+
+def end_cut_line(path: Path) -> None:
+    """End a last line cut short, so the next record starts a line of its own instead of
+    joining the fragment (and being lost with it)."""
+    if not path.exists() or not path.stat().st_size:
+        return
+    with path.open("rb+") as file:
+        file.seek(-1, os.SEEK_END)
+        if file.read(1) != b"\n":
+            file.seek(0, os.SEEK_END)
+            file.write(b"\n")
 
 
 def as_answer(question: Question, result: dict[str, Any]) -> dict[str, Any]:
@@ -225,6 +238,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.lenient:
             components = replace(components, strict=False)
         copilot = Copilot(components, trace=trace)
+        for path in (out_path, drafts_path):
+            end_cut_line(path)
         with (
             out_path.open("a", encoding="utf-8", newline="\n") as out,
             drafts_path.open("a", encoding="utf-8", newline="\n") as drafts,

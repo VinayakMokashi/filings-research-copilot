@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import time
 from collections.abc import Sequence
@@ -94,11 +95,30 @@ class Flagged:
 
 
 def read_trace(path: Path) -> dict[str, dict[str, Any]]:
+    """The responses so far by id; empty when there are none. A line cut short (a kill, a
+    full disk) is skipped, so its question is asked again."""
     if not path.exists():
         return {}
-    lines = path.read_text(encoding="utf-8").splitlines()
-    records = (json.loads(line) for line in lines if line.strip())
-    return {record["id"]: record for record in records}
+    records: dict[str, dict[str, Any]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # blank, or cut short
+        records[record["id"]] = record
+    return records
+
+
+def end_cut_line(path: Path) -> None:
+    """End a last line cut short, so the next record starts a line of its own instead of
+    joining the fragment."""
+    if not path.exists() or not path.stat().st_size:
+        return
+    with path.open("rb+") as file:
+        file.seek(-1, os.SEEK_END)
+        if file.read(1) != b"\n":
+            file.seek(0, os.SEEK_END)
+            file.write(b"\n")
 
 
 def prediction(record: dict[str, Any]) -> sql.Prediction:
@@ -137,6 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     pipeline = build_pipeline(settings, flagged, linking=not args.no_linking)
     todo = [q for q in questions if q.id not in done]
     print(f"{len(questions)} questions, {len(done)} already answered, {len(todo)} to go")
+    end_cut_line(trace_path)
     with trace_path.open("a", encoding="utf-8", newline="\n") as out:
         for number, question in enumerate(todo, start=1):
             before = (client.prompt_tokens, client.completion_tokens, client.latency_s)

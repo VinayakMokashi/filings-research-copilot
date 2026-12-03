@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 from collections import Counter
 from dataclasses import asdict
@@ -45,6 +46,18 @@ from copilot.eval.splits import HeldOutError, load_split
 from copilot.logs import configure_logging
 
 METRICS = ["answered", "retried", "uncited", "context_hit", "cites_evidence"]
+
+
+def end_cut_line(path: Path) -> None:
+    """End a last line cut short (a kill, a full disk), so the next record starts a line of
+    its own instead of joining the fragment."""
+    if not path.exists() or not path.stat().st_size:
+        return
+    with path.open("rb+") as file:
+        file.seek(-1, os.SEEK_END)
+        if file.read(1) != b"\n":
+            file.seek(0, os.SEEK_END)
+            file.write(b"\n")
 
 
 def record(question: Question, result: AgentAnswer) -> dict[str, Any]:
@@ -120,9 +133,11 @@ def main(argv: list[str] | None = None) -> int:
     done = {}
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
+            try:
                 item = json.loads(line)
-                done[item["id"]] = item
+            except json.JSONDecodeError:
+                continue  # blank, or cut short: that question is answered again
+            done[item["id"]] = item
 
     agent = build_agent(settings)
     todo = [question for question in questions if question.id not in done]
@@ -130,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         first = set(json.loads(args.first.read_text(encoding="utf-8"))["ids"])
         todo.sort(key=lambda question: question.id not in first)
     print(f"{len(questions)} questions, {len(done)} already answered, {len(todo)} to go")
+    end_cut_line(path)
     with path.open("a", encoding="utf-8", newline="\n") as out:
         for number, question in enumerate(todo, start=1):
             item = record(question, agent.answer(question.question))
