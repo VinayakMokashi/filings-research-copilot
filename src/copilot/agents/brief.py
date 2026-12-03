@@ -40,7 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from copilot.agents.validator import check_answer, passes, trim
 from copilot.answer.context import Source
-from copilot.answer.generate import Answer, citations
+from copilot.answer.generate import Answer, citations, normalise_citations
 from copilot.eval.faithfulness import Faithfulness
 from copilot.llm import LLMClient, LLMError, Message, ModelRole, system, user
 from copilot.llm.parsing import json_object
@@ -446,6 +446,7 @@ class BriefCrew:
         except ValueError:
             return "", []
         text = str(reply.get("summary", "")).strip() if isinstance(reply, dict) else ""
+        text = normalise_citations(text)  # 【1】 as [1], as every section's answer has it
         numbers = {source.number for source in sources}
         text = renumber(text, {number: number for number in numbers})
         if not text or self.checker is None:
