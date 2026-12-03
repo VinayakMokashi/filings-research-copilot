@@ -121,3 +121,23 @@ resource "google_cloud_run_v2_service_iam_member" "deployers" {
   role     = "roles/run.developer"
   member   = each.value
 }
+
+# A rollback pins each service's traffic to the revisions that served before it (the deploy
+# workflow), and this module declares no traffic, so an apply over a pin would add a
+# revision that never serves. This check warns in every plan while a service is pinned:
+# route it back to its latest revision (a deploy, or `gcloud run services update-traffic
+# --to-latest` once the latest is good) before applying.
+check "serving_latest" {
+  data "google_cloud_run_v2_service" "live" {
+    name     = google_cloud_run_v2_service.this.name
+    location = google_cloud_run_v2_service.this.location
+  }
+
+  assert {
+    condition = alltrue([
+      for target in data.google_cloud_run_v2_service.live.traffic_statuses :
+      target.type == "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    ])
+    error_message = "${google_cloud_run_v2_service.this.name} serves a pinned revision, not its latest: resolve the pin before applying."
+  }
+}
