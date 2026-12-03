@@ -1,21 +1,21 @@
 # judge-agreement: doc-agent-v4-full--qwen3.8-27b-p2--vs--qwen-3.8-27b-p2 (dev)
 
-100 questions, 95% bootstrap intervals (10,000 resamples), 2026-10-26 23:46 UTC
+94 questions, 95% bootstrap intervals (10,000 resamples), 2026-12-03 13:20 UTC
 
 | Metric | Mean | 95% interval |
 |---|---|---|
-| agree | 0.990 | 0.970 to 1.000 |
-| first_positive | 0.650 | 0.560 to 0.740 |
-| second_positive | 0.640 | 0.550 to 0.730 |
-| cohens_kappa | 0.980 | 0.933 to 1.000 |
+| agree | 0.989 | 0.968 to 1.000 |
+| first_positive | 0.691 | 0.596 to 0.787 |
+| second_positive | 0.681 | 0.585 to 0.777 |
+| cohens_kappa | 0.975 | 0.915 to 1.000 |
 
 ## By question type
 
 | Question type | Questions | agree | first_positive | second_positive |
 |---|---|---|---|---|
-| domain-relevant | 34 | 0.971 (0.91 to 1.00) | 0.588 (0.41 to 0.74) | 0.559 (0.38 to 0.74) |
-| metrics-generated | 33 | 1.000 (1.00 to 1.00) | 0.879 (0.76 to 0.97) | 0.879 (0.76 to 0.97) |
-| novel-generated | 33 | 1.000 (1.00 to 1.00) | 0.485 (0.30 to 0.67) | 0.485 (0.30 to 0.67) |
+| domain-relevant | 32 | 0.969 (0.91 to 1.00) | 0.625 (0.47 to 0.78) | 0.594 (0.41 to 0.75) |
+| metrics-generated | 31 | 1.000 (1.00 to 1.00) | 0.935 (0.84 to 1.00) | 0.935 (0.84 to 1.00) |
+| novel-generated | 31 | 1.000 (1.00 to 1.00) | 0.516 (0.35 to 0.68) | 0.516 (0.35 to 0.68) |
 
 ## System
 
@@ -25,8 +25,7 @@
   "confusion": {
     "qwen3.8-27b-p2 correct, qwen-3.8-27b-p2 correct": 64,
     "qwen3.8-27b-p2 correct, qwen-3.8-27b-p2 incorrect": 1,
-    "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2 incorrect": 29,
-    "qwen3.8-27b-p2 refused, qwen-3.8-27b-p2 refused": 6
+    "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2 incorrect": 29
   },
   "disagreements": [
     "financebench_id_00684"
@@ -36,6 +35,7 @@
     "qwen3.8-27b-p2": 0
   },
   "first": "qwen3.8-27b-p2",
+  "left_out_without_a_model_call": 6,
   "positive_difference_mcnemar_p": 1.0,
   "second": "qwen-3.8-27b-p2",
   "suite": "correctness"

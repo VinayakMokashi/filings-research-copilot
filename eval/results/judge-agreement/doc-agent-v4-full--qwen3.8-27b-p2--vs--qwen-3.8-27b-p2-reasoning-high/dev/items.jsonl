@@ -7,7 +7,6 @@
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_00941", "question_type": "domain-relevant", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_01858", "question_type": "novel-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_02987", "question_type": "metrics-generated", "second_positive": 1.0}
-{"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_07966", "question_type": "metrics-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_04735", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_07507", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_03856", "question_type": "metrics-generated", "second_positive": 1.0}
@@ -16,7 +15,6 @@
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_03882", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_01935", "question_type": "novel-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_00799", "question_type": "domain-relevant", "second_positive": 0.0}
-{"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_01079", "question_type": "domain-relevant", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_01148", "question_type": "domain-relevant", "second_positive": 1.0}
 {"agree": 0.0, "first_positive": 1.0, "id": "financebench_id_00684", "question_type": "domain-relevant", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_01936", "question_type": "novel-generated", "second_positive": 0.0}
@@ -35,7 +33,6 @@
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_02608", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_04417", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 0.0, "first_positive": 1.0, "id": "financebench_id_00685", "question_type": "domain-relevant", "second_positive": 0.0}
-{"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_01077", "question_type": "domain-relevant", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_01275", "question_type": "domain-relevant", "second_positive": 0.0}
 {"agree": 0.0, "first_positive": 1.0, "id": "financebench_id_00288", "question_type": "novel-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_00460", "question_type": "novel-generated", "second_positive": 0.0}
@@ -77,7 +74,6 @@
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_00299", "question_type": "novel-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_02119", "question_type": "novel-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_00206", "question_type": "domain-relevant", "second_positive": 1.0}
-{"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_00394", "question_type": "novel-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_02049", "question_type": "novel-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_04171", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_03849", "question_type": "metrics-generated", "second_positive": 1.0}
@@ -91,10 +87,8 @@
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_04080", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 0.0, "first_positive": 1.0, "id": "financebench_id_01163", "question_type": "domain-relevant", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_00859", "question_type": "novel-generated", "second_positive": 1.0}
-{"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_02024", "question_type": "novel-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_00216", "question_type": "domain-relevant", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_00215", "question_type": "domain-relevant", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_00566", "question_type": "domain-relevant", "second_positive": 1.0}
-{"agree": 1.0, "first_positive": 0.0, "id": "financebench_id_06247", "question_type": "metrics-generated", "second_positive": 0.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_04784", "question_type": "metrics-generated", "second_positive": 1.0}
 {"agree": 1.0, "first_positive": 1.0, "id": "financebench_id_06741", "question_type": "metrics-generated", "second_positive": 1.0}
