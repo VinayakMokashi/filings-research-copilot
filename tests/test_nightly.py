@@ -21,7 +21,7 @@ from copilot.eval.nightly import (
 from copilot.eval.report import RETRY_LATER
 
 ALLOWED = {"id", "question_type", "route", "answered", "correct", "faithful", "revised"}
-ALLOWED |= {"handed_on", "cost_usd", "seconds", "similarity"}
+ALLOWED |= {"handed_on", "cost_usd", "seconds", "similarity", "judge_error"}
 
 
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -111,6 +111,40 @@ def test_an_answer_handed_on_to_the_doc_agent_counts_toward_faithful(tmp_path: P
 
     assert [row["handed_on"] for row in rows] == [1.0, 0.0]
     assert [row["faithful"] for row in rows] == [1.0, None]  # the doc agent's, cited
+
+
+def test_a_verdict_the_judge_failed_to_give_is_no_verdict_and_no_regression(
+    tmp_path: Path,
+) -> None:
+    run, results = "nightly-2026-12-06-full", tmp_path / "results"
+    ids = [f"q{n:02d}" for n in range(32)]
+    answer = {"question_type": "metrics-generated", "route": "doc", "kind": "doc",
+              "answerable": True, "revisions": 0, "handoff": None, "cost_usd": 0.004,
+              "seconds": 3.0}  # fmt: skip
+    write_jsonl(tmp_path / "answers.jsonl", [{"id": i} | answer for i in ids])
+    judged = results / "correctness" / f"{run}--qwen-3.8-27b-p2" / "dev" / "items.jsonl"
+    # every third reply was cut off, which the judge counts as incorrect, with the error
+    write_jsonl(
+        judged,
+        [
+            {"id": i, "correct": float(n % 3 != 2), "judge_error": n % 3 == 2}
+            for n, i in enumerate(ids)
+        ],
+    )
+
+    rows = copilot_rows(tmp_path / "answers.jsonl", results, run, ids)
+
+    assert [row["correct"] for row in rows[:3]] == [1.0, 1.0, None]
+    assert [row["judge_error"] for row in rows[:3]] == [0.0, 0.0, 1.0]
+    night = summary(rows, [], [])
+    assert (night["correct"]["mean"], night["correct"]["n"]) == (1.0, 22)
+    assert night["judge_errors"] == 10
+    baseline = {"copilot": [{"id": i, "correct": 1.0, "answered": 1.0} for i in ids]}
+    assert not any(test["regression"] for test in compare({"copilot": rows}, baseline))
+    assert (
+        summary([{"seconds": 1.0, "cost_usd": 0.0, "judge_error": None}], [], [])["judge_errors"]
+        is None
+    )  # a judge that doesn't record its errors
 
 
 def test_a_finished_set_keeps_its_scores_and_the_fields_asked_for(tmp_path: Path) -> None:
