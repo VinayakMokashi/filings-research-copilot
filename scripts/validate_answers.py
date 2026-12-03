@@ -3,7 +3,9 @@
 Reads the answers a doc-agent run left in data/processed/answers/<source>/dev/answers.jsonl.
 Each answered one is checked by the validator (`copilot.agents.validator`: gpt-oss-20b on
 the small role); a failing answer is written again by the answer model at most twice, and
-what still fails after that is trimmed to its verified sentences, or declined. Every answer,
+what still fails after that is trimmed to its verified sentences, or declined. An answer
+passes by the copilot's own rule (`validator.passes`: a labelled assessment doesn't fail
+it), and a revision that would decline is set aside, as the copilot does. Every answer,
 changed or not, goes to data/processed/answers/<run>/dev/answers.jsonl in the same shape,
 with a `validation` record and the validator's own tokens, as it is done; a rerun skips the
 answers already there, and a spent quota stops the run so it can resume.
@@ -31,6 +33,7 @@ from copilot.agents.validator import (
     PROMPT_VERSION,
     check_answer,
     failing,
+    passes,
     revise,
     to_answer,
     trim,
@@ -85,18 +88,23 @@ def updated(record: dict[str, Any], answer: Answer) -> dict[str, Any]:
 def validate(
     record: dict[str, Any], question: str, checker: PacedLLM, writer: PacedLLM
 ) -> dict[str, Any]:
-    """One stored answer through the validator: check, revise at most twice, trim."""
+    """One stored answer through the validator, as the copilot runs it: check, revise at most
+    twice, trim. A revision that would decline is set aside, since a refusal would lose what
+    the sources do support, and the answer is cut to its verified sentences instead."""
     answer = to_answer(record, question)
     verdict = check_answer(checker, answer)
-    first = verdict.faithful
+    first = passes(verdict)
     revisions = 0
-    while not verdict.faithful and revisions < MAX_REVISIONS and answer.answerable:
-        answer = revise(writer, SYSTEM_PROMPT, question, answer, failing(verdict))
-        revisions += 1
-        if answer.answerable:
-            verdict = check_answer(checker, answer)
+    set_aside = False
+    while not passes(verdict) and revisions < MAX_REVISIONS:
+        revised = revise(writer, SYSTEM_PROMPT, question, answer, failing(verdict))
+        if not revised.answerable:
+            set_aside = True
+            break
+        answer, revisions = revised, revisions + 1
+        verdict = check_answer(checker, answer)
     dropped: list[str] = []
-    if answer.answerable and not verdict.faithful:
+    if not passes(verdict):
         answer, dropped = trim(answer, verdict)
     result = updated(record, answer)
     result["validation"] = {
@@ -104,7 +112,8 @@ def validate(
         "checked": True,
         "faithful_first": first,
         "revisions": revisions,
-        "faithful": answer.answerable and verdict.faithful,
+        "refusal_set_aside": set_aside,
+        "faithful": answer.answerable and passes(verdict),
         "trimmed": bool(dropped),
         "unverified": dropped,
     }
