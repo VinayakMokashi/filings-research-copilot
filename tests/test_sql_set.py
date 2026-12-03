@@ -165,6 +165,23 @@ def test_broken_and_writing_queries_score_zero_with_the_error(conn: sqlite3.Conn
     assert conn.execute("SELECT COUNT(*) FROM companies").fetchone()[0] == 2
 
 
+def test_a_number_too_long_to_round_is_scored_as_it_is(conn: sqlite3.Connection) -> None:
+    questions = sql.build(_source(), conn)
+    predictions = {
+        "s01": sql.Prediction(id="s01", sql="SELECT SUM(value * value) * 1e22 FROM annual_values"),
+        "s02": sql.Prediction(id="s02", sql="SELECT name FROM companies"),
+        "s03": sql.Prediction(id="s03", declined=True),
+    }
+
+    rows = {row["id"]: row for row in sql.score(questions, predictions, conn)}
+
+    assert [rows[i]["accuracy"] for i in ("s01", "s02", "s03")] == [0.0, 0.0, 1.0]
+    # a float of 1e26 or more is whole, so two decimal places change nothing
+    assert [sql.normalise(v) for v in (3.24e26, -1e26, 10**26)] == [3.24e26, -1e26, 1e26]
+    assert sql.normalise(9.99e25) == 9.99e25
+    assert sql.rows_match([[7.25e26]], [[7.25e26]])
+
+
 def test_runaway_queries_are_stopped(conn: sqlite3.Connection) -> None:
     runaway = (
         "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT COUNT(*) FROM n"
