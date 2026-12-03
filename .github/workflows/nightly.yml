@@ -23,9 +23,7 @@ on:
         default: ""
 
 permissions:
-  contents: write # the metrics, pushed to eval-history
-  issues: write # a regression's issue
-  id-token: write # workload identity federation
+  contents: read # each job asks for more only where it needs it
 
 concurrency:
   group: nightly-evaluation
@@ -47,6 +45,10 @@ jobs:
     # A full night's work takes about 85 minutes; the rest is for waiting out a model's
     # spent quota (--wait-minutes)
     timeout-minutes: 300
+    permissions:
+      contents: write # the metrics, pushed to eval-history
+      issues: write # a regression's issue
+      id-token: write # workload identity federation, for this job alone
     env:
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
     steps:
