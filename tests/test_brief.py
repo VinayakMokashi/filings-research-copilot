@@ -105,6 +105,55 @@ def test_parse_plan_keeps_at_most_five_sections_and_refuses_too_few() -> None:
         brief.parse_plan("I would start with the results.")
 
 
+@pytest.mark.parametrize(
+    "change",
+    [{"route": "Hybrid"}, {"route": "data"}, {"route": None}, {"module": None}, {"route": " DOC "}],
+    ids=["route in capitals", "route data", "route null", "module null", "route padded"],
+)
+def test_parse_plan_reads_a_section_whose_field_has_another_shape(change: dict[str, Any]) -> None:
+    sections = [dict(section) for section in PLAN["sections"]]
+    sections[0].update(change)
+
+    plan = brief.parse_plan(json.dumps(PLAN | {"sections": sections}))
+
+    assert [s.heading for s in plan.sections] == ["Results", "Risks"]
+    assert plan.sections[0].route == ("doc" if "DOC" in str(change.get("route")) else "hybrid")
+
+
+def test_parse_plan_leaves_out_only_the_sections_it_can_t_read() -> None:
+    unreadable = [
+        {"heading": "", "question": "Acme outlook 2023?", "route": "doc"},
+        {"heading": "Outlook", "question": None},
+        {"heading": "Brief", "question": "Acme 2022?", "route": "brief"},
+        "Legal matters",
+    ]
+    reply = PLAN | {
+        "sections": [*PLAN["sections"], *unreadable],
+        "modules": "results",
+        "adapted": {"results": "Acme's 2022 revenue", "risks": "Acme's 2022 risks"},
+    }
+
+    plan = brief.parse_plan(json.dumps(reply))
+
+    assert [s.heading for s in plan.sections] == ["Results", "Risks"]
+    assert plan.modules == ["results"]
+    assert plan.adapted == ["Acme's 2022 revenue", "Acme's 2022 risks"]
+
+
+def test_make_plan_keeps_the_good_sections_beside_one_with_a_bad_field() -> None:
+    cash = {"heading": "Cash", "question": "Acme cash flow 2022?", "route": "data", "module": None}
+    reply = json.dumps(PLAN | {"sections": [*PLAN["sections"], cash]})
+
+    plan, planned = brief.make_plan(FakeLLM([reply]), "Write a brief on Acme.")
+
+    assert planned
+    assert [(s.heading, s.route) for s in plan.sections] == [
+        ("Results", "hybrid"),
+        ("Risks", "doc"),
+        ("Cash", "hybrid"),
+    ]
+
+
 def test_make_plan_falls_back_to_the_request_as_one_section() -> None:
     plan, planned = brief.make_plan(FakeLLM(["no JSON here"]), "Write a brief on Acme.")
 
