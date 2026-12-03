@@ -25,6 +25,10 @@ SOURCES = [
     Source(1, "3M_2018_10K", 59, "3M, Form 10-K for fiscal 2018, PDF page 60", "Capex 1,577", 4),
     Source(2, "3M_2018_10K", 40, "3M, Form 10-K for fiscal 2018, PDF page 41", "Sales 32,765", 4),
 ]
+ACME = [
+    Source(1, "ACME_2023_10K", 41, "Acme Corp, Form 10-K for fiscal 2023, PDF page 42", "", 4),
+    Source(2, "ACME_2023_10K", 57, "Acme Corp, Form 10-K for fiscal 2023, PDF page 58", "", 4),
+]
 GOOD = {
     "answerable": True,
     "answer": "Capex was $1,577 million [1], or {c1}% of sales [1][2].",
@@ -158,6 +162,30 @@ def test_lenticular_citations_are_rewritten_as_square_brackets() -> None:
     assert normalise_citations(f"A{left} 1, 2 {right}.") == "A[1, 2]."
     assert answer.text == "Capex was $1,577 million[1], up[2]."
     assert answer.cited == [1, 2]
+
+
+def test_any_citation_ends_the_sentence_a_calculation_looks_back_over() -> None:
+    left, right = "\N{LEFT BLACK LENTICULAR BRACKET}", "\N{RIGHT BLACK LENTICULAR BRACKET}"
+    reply = dict(
+        GOOD,
+        answer=(
+            f"Acme Corp's revenue was $1,200 million in fiscal 2023.{left}1{right} "
+            f"Its two segments earned {{c1}} together.{left}2{right}"
+        ),
+        calculations=[{"id": "c1", "expression": "700 + 500", "decimals": 0}],
+    )
+
+    answer = build_answer("q", ACME, _reply(json.dumps(reply)))
+
+    # The figure in the sentence before isn't the model's own copy of this one.
+    assert answer.text == (
+        "Acme Corp's revenue was $1,200 million in fiscal 2023.[1] "
+        "Its two segments earned 1,200 together.[2]"
+    )
+    total = [run("c1", "700 + 500", 0)]
+    assert fill("Revenue was $1,200 million.[1, 2] Segments earned {c1}.[2]", total) == (
+        "Revenue was $1,200 million.[1, 2] Segments earned 1,200.[2]"
+    )
 
 
 def test_bad_citations_and_unparseable_replies_are_recorded() -> None:
