@@ -14,7 +14,7 @@ Each question runs through the same nodes:
 - The specialists answer: the doc agent, the data agent, the hybrid of the two, the
   brief crew (step 7.6, `copilot.agents.brief`; a short note when none is set), a reply to
   small talk, or a polite decline. A caller may ask for a route (`requested_route`, as
-  `/v1/brief` does), and the router isn't asked, and may name an arm the doc agent mustn't
+  `/v1/brief` does), which the router may only decline, and may name an arm the doc agent mustn't
   write with (`avoid_arm`), for a second answer to the same question (step 9.2). When
   the data agent finds nothing to answer with (it declines, fails, or its query returns
   no rows), the question goes on to the doc agent (step 7.7), since the filings' text
@@ -109,7 +109,7 @@ class Turn(TypedDict):
 
 class CopilotState(TypedDict, total=False):
     question: str  # as asked, this turn
-    requested_route: str  # a route the caller asks for this turn, or "" to ask the router
+    requested_route: str  # a route the caller asks for (the router may only decline it), or ""
     avoid_arm: str  # an arm the doc agent mustn't answer with this turn, or ""
     standalone: str  # after follow-up rewriting
     cues: dict[str, Any]  # the companies, periods and forms the question names
