@@ -14,6 +14,7 @@ from starlette.requests import Request
 from copilot.api.firestore import FirestoreQuotas
 from copilot.api.quotas import MemoryQuotas, PostgresQuotas, seconds_until_reset, visitor_key
 from copilot.config import get_settings
+from copilot.eval.canary import VISITOR as CANARY
 
 DAY = date(2026, 10, 26)
 
@@ -128,6 +129,14 @@ def test_visitors_are_hashed_and_a_bad_header_falls_back_to_the_address() -> Non
     assert "visitor" not in by_header
     assert len(by_header) == 16
     assert visitor_key(request({"X-Visitor-ID": "short"})) == visitor_key(request({}))
+
+
+def test_the_canary_counts_as_a_visitor_of_its_own_wherever_it_calls_from() -> None:
+    canary = visitor_key(request({"X-Visitor-ID": CANARY}))
+
+    assert canary == visitor_key(request({"X-Visitor-ID": CANARY}, host="198.51.100.1"))
+    assert canary != visitor_key(request({}))  # not the address it calls from
+    assert visitor_key(request({"X-Visitor-ID": "canary2"})) == visitor_key(request({}))
 
 
 @pytest.mark.integration
