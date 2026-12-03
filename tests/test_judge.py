@@ -46,6 +46,43 @@ def test_figures_skip_names_years_and_quarters() -> None:
     assert [f.text for f in figures(text)] == ["32,765", "1.9x", "12.5%"]
 
 
+def test_figures_keep_their_signs() -> None:
+    text = (
+        "The margin moved -1.5%, the ratio \N{MINUS SIGN}0.12 and the loss $(12.3) million: "
+        "(1,234), -$45 and (0.5)%, against (12.5% of sales), 10-12%, 5%-6% and 2017-2018."
+    )
+
+    found = [(f.text, f.value, f.percent) for f in figures(text)]
+
+    assert found == [
+        ("-1.5%", -1.5, True),
+        ("\N{MINUS SIGN}0.12", -0.12, False),
+        ("(12.3)", -12.3, False),
+        ("(1,234)", -1234.0, False),
+        ("-45", -45.0, False),
+        ("(0.5)%", -0.5, True),
+        ("12.5%", 12.5, True),  # a parenthesis that doesn't close on the figure
+        ("10", 10.0, False),  # hyphens and dashes in ranges are no minus signs
+        ("12%", 12.0, True),
+        ("5%", 5.0, True),
+        ("6%", 6.0, True),
+    ]
+    assert figures("(2020)") == []  # a year in brackets, not a negative figure
+
+
+def test_a_sign_never_hides_behind_the_distance() -> None:
+    fell, rose = Figure("-1.5%", -1.5, True), Figure("1.5%", 1.5, True)
+
+    assert distance(fell, rose) == 0.0  # sizes: an answer may write "fell by 1.5%"
+    assert comparisons("-1.5%", "Operating margin rose 1.5% [2].") == (
+        "Computed comparisons:\n"
+        "- reference -1.5%, closest candidate figure 1.5%: 0.00% apart; the signs differ"
+    )
+    assert comparisons("(1,234)", "A loss of 1,234 [1], a change of -1,234 [2].").endswith(
+        "- reference (1,234), closest candidate figure -1,234: 0.00% apart"
+    )  # on a tie, the figure with the reference's sign
+
+
 def test_distance_allows_for_scale_and_percent_notation() -> None:
     reference = Figure("8.70", 8.70, percent=False)
 
