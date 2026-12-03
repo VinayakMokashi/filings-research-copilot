@@ -9,11 +9,12 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 from mcp import Client, StdioServerParameters
@@ -429,6 +430,39 @@ def test_ask_copilot_reports_refusals_and_outages(tmp_path: Path) -> None:
     assert "20 questions are used up" in refused.content[0].text
     assert unreachable.is_error
     assert "can't be reached" in unreachable.content[0].text
+
+
+def test_cancelling_ask_copilot_stops_at_once_and_closes_the_stream(tmp_path: Path) -> None:
+    release, closed = threading.Event(), threading.Event()
+
+    class Slow(httpx.SyncByteStream):
+        """An answer whose doc agent takes long, with nothing but keep-alives meanwhile."""
+
+        def __iter__(self) -> Iterator[bytes]:
+            yield b'event: meta\ndata: {"request_id": "r1", "thread_id": "t1"}\n\n'
+            yield b'event: start\ndata: {"node": "doc"}\n\n'
+            release.wait(10)
+            yield b'event: start\ndata: {"node": "validate"}\n\n'
+
+        def close(self) -> None:
+            closed.set()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=Slow(), headers={"content-type": "text/event-stream"})
+
+    server = create_server(library_of(tmp_path), api(handler))
+
+    async def scenario() -> None:
+        async with Client(server) as client:
+            with anyio.move_on_after(0.5):  # the client gives up, which cancels the call
+                await client.call_tool("ask_copilot", {"question": "Why did 3M's capex rise?"})
+
+    started = time.monotonic()
+    asyncio.run(scenario())
+
+    assert time.monotonic() - started < 5  # not held until the API's next event
+    release.set()
+    assert closed.wait(5)  # the connection goes once the read under way returns
 
 
 def test_to_answer_keeps_what_a_client_needs() -> None:

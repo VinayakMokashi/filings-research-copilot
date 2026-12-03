@@ -23,7 +23,7 @@ import argparse
 import contextlib
 import os
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from functools import partial
 from typing import Annotated, Any
 
@@ -35,7 +35,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from copilot import __version__
-from copilot.api.client import STEPS, CopilotClient
+from copilot.api.client import STEPS, CopilotClient, Event
 from copilot.config import Settings
 from copilot.facts.metrics import METRICS
 from copilot.ingest.universe import read_companies
@@ -128,6 +128,36 @@ def to_answer(response: Mapping[str, Any]) -> CopilotAnswer:
     )
 
 
+class Stream:
+    """The API's events for one question, each read in a worker thread.
+
+    A cancelled call returns at once, leaving its read under way: with keep-alives skipped,
+    it lasts until the API's next event. A generator can't be closed while it runs, so the
+    stream is closed in a thread of its own once that read is over, which lets the
+    connection go."""
+
+    def __init__(self, events: Iterator[Event]) -> None:
+        self._events = events
+        self._reading = threading.Lock()
+
+    async def read(self) -> Event | None:
+        """The next event, or None at the end of the stream."""
+        return await anyio.to_thread.run_sync(self._next, abandon_on_cancel=True)
+
+    def close(self) -> None:
+        """Close the stream once no read is under way, without waiting for that."""
+        threading.Thread(target=self._close, daemon=True).start()
+
+    def _next(self) -> Event | None:
+        with self._reading:
+            return next(self._events, None)
+
+    def _close(self) -> None:
+        with self._reading:
+            if isinstance(self._events, Generator):
+                self._events.close()
+
+
 def page_number(text: str) -> int:
     """The page of a `filing://` URI. Only decimal digits are read: `str.isdigit` also
     passes superscript digits, which `int` refuses."""
@@ -194,19 +224,22 @@ def create_server(library: Callable[[], Library], client: CopilotClient) -> MCPS
         checks every cited sentence against its source, and answers with citations, or
         says what the filings don't hold. Takes 10 to 60 seconds and counts against a
         daily quota of questions."""
-        events = client.ask(question)
+        stream = Stream(client.ask(question))
         response: dict[str, Any] | None = None
         error = "The copilot gave no answer."
         steps = 0
-        while (event := await anyio.to_thread.run_sync(next, events, None)) is not None:
-            if event.kind == "start":
-                steps += 1
-                node = str(event.data.get("node", ""))
-                await ctx.report_progress(steps, message=STEPS.get(node, "Working"))
-            elif event.kind == "response":
-                response = event.data
-            elif event.kind == "error":
-                error = str(event.data.get("error") or error)
+        try:
+            while (event := await stream.read()) is not None:
+                if event.kind == "start":
+                    steps += 1
+                    node = str(event.data.get("node", ""))
+                    await ctx.report_progress(steps, message=STEPS.get(node, "Working"))
+                elif event.kind == "response":
+                    response = event.data
+                elif event.kind == "error":
+                    error = str(event.data.get("error") or error)
+        finally:
+            stream.close()
         if response is None:
             raise ToolError(error)
         return to_answer(response)
