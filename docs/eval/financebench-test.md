@@ -68,7 +68,7 @@ Against the drafts it changed 4 verdicts, all on revised answers: 3 wrong drafts
 
 ### Faithfulness
 
-As on dev, faithfulness is reported for the doc and hybrid answers, since the check can't read the data agent's answers, which cite the database as a whole. On the 27 answered doc and hybrid questions:
+As on dev, faithfulness is reported for the doc and hybrid answers, since the check can't read the data agent's answers, which cite the database as a whole. Here they are the answers routed to doc or hybrid; dev's 55 also counted the answers the data agent handed on to the doc agent. Counted that way, test has 28: 0.75 against 0.57, +0.179 (+0.036 to +0.321), p = 0.067. On the 27 answered doc and hybrid questions:
 
 | | Copilot | Before the validator | Doc agent alone, same questions |
 |---|---|---|---|
