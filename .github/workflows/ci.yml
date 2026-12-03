@@ -67,6 +67,9 @@ jobs:
       # Built without the data bundle, the images hold no data, so check that they run as
       # a non-root user and that the code imports. The UI image must hold only the UI's
       # dependency group, and the Compose file must parse with the app profile on.
+      # The UI's script itself runs in its image, headless, as tests/test_ui_app.py runs it
+      # with every dependency installed: an import the image lacks fails here, not for
+      # every visitor. With no API to reach, the page must still render its title.
       - name: Check
         run: |
           for image in api mcp worker ui; do
@@ -75,6 +78,15 @@ jobs:
           docker run --rm filings-copilot-api:ci python -c "import copilot.api.app, copilot.mcp.server"
           docker run --rm filings-copilot-worker:ci python -c "import copilot.worker.app"
           docker run --rm filings-copilot-ui:ci python -c "import streamlit, copilot.ui, copilot.api.client"
+          docker run --rm -i -e FRC_API_URL=http://127.0.0.1:9 filings-copilot-ui:ci python - <<'EOF'
+          from streamlit.testing.v1 import AppTest
+
+          app = AppTest.from_file("/app/src/copilot/ui/app.py", default_timeout=60).run()
+          for error in app.exception:
+              print(error.value, *error.stack_trace, sep="\n")
+          # A script that doesn't compile shows no exception, and no page either
+          raise SystemExit(0 if app.title and not app.exception else 1)
+          EOF
           docker run --rm filings-copilot-ui:ci python -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ('litellm', 'fastembed', 'langgraph')))"
           docker compose --profile app config --quiet
           docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep filings-copilot
