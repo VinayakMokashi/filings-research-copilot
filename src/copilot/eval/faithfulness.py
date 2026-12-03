@@ -13,8 +13,9 @@ a faithful answer can still be wrong when the cited page is the wrong one.
   inputs are on the cited pages. The judge also names which cited sources contribute,
   which gives citation precision (Gao et al., 2023).
 - Sentences that cite nothing aren't sent to the judge; they count as unsupported.
-- A reply that can't be parsed marks every cited sentence unsupported, with the error
-  recorded, so a judge failure never flatters the agent.
+- A reply that can't be parsed, or doesn't give one verdict for each cited sentence, marks
+  every cited sentence unsupported, with the error recorded, so a judge failure never
+  flatters the agent.
 """
 
 from __future__ import annotations
@@ -183,6 +184,17 @@ def parse_reply(text: str) -> _Reply:
         raise ValueError(f"The reply isn't a valid sentence check: {exc}") from exc
 
 
+def _verdicts(reply: _Reply, count: int) -> dict[int, _Entry]:
+    """The reply's verdicts by sentence number, when it gives one for each of the `count`
+    sentences: a reply that skips one, repeats one or counts from 0 would shift them. An
+    entry past the last sentence shifts none, and is left out."""
+    entries = [entry for entry in reply.sentences if entry.n <= count]
+    numbers = sorted(entry.n for entry in entries)
+    if numbers != list(range(1, count + 1)):
+        raise ValueError(f"The reply checks sentences {numbers}, not each of 1 to {count} once.")
+    return {entry.n: entry for entry in entries}
+
+
 def check(
     llm: LLMClient,
     text: str,
@@ -205,7 +217,7 @@ def check(
         response_format={"type": "json_object"},
     )
     try:
-        verdicts = {entry.n: entry for entry in parse_reply(response.text).sentences}
+        verdicts = _verdicts(parse_reply(response.text), len(checked))
         error = None
     except ValueError as exc:
         verdicts, error = {}, str(exc)
