@@ -145,6 +145,38 @@ def test_each_workflow_signs_in_as_its_own_account(name: str, account: str) -> N
         assert found["with"]["service_account"] == f"${{{{ vars.{account} }}}}"
 
 
+# --- Where the job's own token goes -----------------------------------------------------
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_no_checkout_leaves_the_jobs_token_on_the_runner(name: str) -> None:
+    for job in workflow(name)["jobs"].values():
+        for found in steps(job):
+            if found.get("uses", "").startswith("actions/checkout@"):
+                assert found["with"]["persist-credentials"] is False, f"{name}: {found}"
+
+
+@pytest.mark.parametrize(
+    ("name", "given"),
+    [
+        ("canary.yml", {"Keep the day's metrics", "Open an issue on a failure"}),
+        ("nightly.yml", {"Keep the night's metrics", "Open an issue on a regression"}),
+    ],
+)
+def test_the_jobs_token_reaches_only_the_push_and_the_issue(name: str, given: set[str]) -> None:
+    for job in workflow(name)["jobs"].values():
+        holding = {s["name"] for s in steps(job) if "github.token" in "".join(texts(s))}
+        assert holding <= given
+        for found in steps(job):
+            if found.get("name", "").startswith("Keep the"):
+                run = found["run"]
+                assert found["env"]["PUSH_TOKEN"] == "${{ github.token }}"
+                assert 'git "${auth[@]}" push' in run
+                assert 'git "${auth[@]}" pull' in run
+                assert "git push" not in run
+                assert "git pull" not in run
+
+
 # --- The deploy's rollback --------------------------------------------------------------
 
 

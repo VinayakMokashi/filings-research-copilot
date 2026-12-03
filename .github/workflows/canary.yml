@@ -116,12 +116,14 @@ jobs:
       - name: Install
         run: uv sync --locked --no-default-groups
 
-      # Before asking, so the day's drift checks can read the earlier days.
+      # Before asking, so the day's drift checks can read the earlier days. It keeps no
+      # credentials: the project's code runs next, and only the push needs the token.
       - name: Check out the history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.HISTORY_BRANCH }}
           path: history
+          persist-credentials: false
 
       - name: Ask the day's questions
         id: day
@@ -150,6 +152,7 @@ jobs:
         if: always() && steps.day.outputs.exit != '' && needs.plan.outputs.trial == 'false'
         env:
           DAY: ${{ needs.plan.outputs.date }}
+          PUSH_TOKEN: ${{ github.token }} # given to this step alone, for the push
         run: |
           day="$RUNNER_TEMP/canary"
           [ -f "$day/canary.json" ] || { echo "No canary.json was written."; exit 1; }
@@ -161,10 +164,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add canary
           git commit -q -m "chore(eval): the canary of $DAY"
+          # The token goes to these git commands alone, as checkout's own header would.
+          credential="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$credential"
+          auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $credential")
           # The nightly evaluation pushes to the same branch, other files: rebase on it.
           for attempt in 1 2 3; do
-            git push -q origin "HEAD:$HISTORY_BRANCH" && exit 0
-            git pull -q --rebase origin "$HISTORY_BRANCH"
+            git "${auth[@]}" push -q origin "HEAD:$HISTORY_BRANCH" && exit 0
+            git "${auth[@]}" pull -q --rebase origin "$HISTORY_BRANCH"
           done
           exit 1
 
