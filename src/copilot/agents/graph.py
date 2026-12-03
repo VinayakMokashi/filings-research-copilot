@@ -591,10 +591,13 @@ def build_graph(
     def route(state: CopilotState) -> dict[str, Any]:
         requested = state.get("requested_route", "")
         asked = [known for known in ROUTES if known == requested]
-        if asked:
-            decision = RouteDecision(route=asked[0], router="request", reason="asked for")
-        else:
-            decision = parts.router.route(state["standalone"])
+        # A route asked for still passes the decline gate: the router reads every request,
+        # so advice or an instruction override asked for as a brief is declined too.
+        decision = parts.router.route(state["standalone"])
+        if asked and decision.route != "decline":
+            reason = f"asked for; the router read it as {decision.route}"
+            update = {"route": asked[0], "router": "request", "reason": reason}
+            decision = RouteDecision(**(asdict(decision) | update))
         emit(
             "route",
             "route",
@@ -697,6 +700,9 @@ def build_graph(
             written = parts.brief.run(state["standalone"], report)
         except LLMError as exc:
             return refused("brief", exc)
+        if written.declined:  # never answer the request itself in place of a plan
+            emit("brief", "declined", reason="the planner declined the request")
+            return {"result": {"kind": "decline", "text": DECLINE_REPLY, "answered": False}}
         return {"result": brief_record(written)}
 
     def smalltalk(state: CopilotState) -> dict[str, Any]:

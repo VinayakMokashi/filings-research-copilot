@@ -154,12 +154,33 @@ def test_make_plan_keeps_the_good_sections_beside_one_with_a_bad_field() -> None
     ]
 
 
-def test_make_plan_falls_back_to_the_request_as_one_section() -> None:
-    plan, planned = brief.make_plan(FakeLLM(["no JSON here"]), "Write a brief on Acme.")
+@pytest.mark.parametrize(
+    "reply",
+    ['{"title": "Acme in 2022"}', '{"title": "Acme", "sections": [{"heading": "Res'],
+    ids=["no sections", "cut short"],
+)
+def test_make_plan_falls_back_to_the_request_as_one_section(reply: str) -> None:
+    plan, planned = brief.make_plan(FakeLLM([reply]), "Write a brief on Acme.")
 
     assert not planned
     assert [s.question for s in plan.sections] == ["Write a brief on Acme."]
     assert plan.sections[0].route == "hybrid"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["I can't help with investment advice.", json.dumps({"title": "No brief", "sections": []})],
+    ids=["in prose", "with no sections"],
+)
+def test_a_plan_the_planner_declines_writes_nothing(reply: str) -> None:
+    llm = FakeLLM([reply])
+    doc, hybrid = Specialist({}), Specialist({})
+
+    result = brief.BriefCrew(doc, hybrid, llm, llm, workers=1).run("Should I buy Acme?")
+
+    assert result.declined
+    assert (result.sections, result.summary, doc.asked, hybrid.asked) == ([], "", [], [])
+    assert len(llm.calls) == 1
 
 
 def test_plan_messages_list_every_module() -> None:
