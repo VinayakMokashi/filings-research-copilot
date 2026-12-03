@@ -54,6 +54,9 @@ from copilot.llm.gateway import role_models
 ROOT = Path(__file__).resolve().parents[1]
 SLICE_FILE = ROOT / "eval" / "nightly" / "slice.json"
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
+# What a night keeps of each SQL answer beside its score: the set's own categories, and
+# the agent's status (ok, unanswerable or error), so an error that scored 0 shows as one
+SQL_FIELDS = ("category", "difficulty", "answerable", "status")
 
 
 def commit() -> str:
@@ -108,7 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     answers_file = settings.data_dir / "processed" / "answers" / run / "dev" / "answers.jsonl"
     copilot = copilot_rows(answers_file, results, run, ids)
     routing = set_rows(results, "routing", f"{run}-routing", ("route", "predicted", "origin"))
-    sql = set_rows(results, "sql", f"{run}-sql", ("category", "difficulty", "answerable"))
+    sql = set_rows(results, "sql", f"{run}-sql", SQL_FIELDS)
     cut_short = any(o["stopped_by_cap"] or o["failed"] for o in outcomes)
     night: dict[str, Any] = {
         "date": args.date,
