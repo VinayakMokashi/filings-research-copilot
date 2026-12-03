@@ -15,7 +15,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: deploy-production
@@ -28,6 +27,9 @@ jobs:
     # A deploy takes about ten minutes. One that hangs is cancelled at this limit, and
     # rolled back like a failed one.
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # workload identity federation, for this job alone
     environment:
       name: production
       url: ${{ steps.rollout.outputs.ui_url }}

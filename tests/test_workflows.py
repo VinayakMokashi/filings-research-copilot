@@ -102,6 +102,49 @@ def test_every_step_output_a_workflow_reads_is_written(name: str) -> None:
                 assert output in jobs[needed].get("outputs", {}), f"{name}: {needed}.{output}"
 
 
+# --- Who may sign in to Google Cloud ----------------------------------------------------
+
+# Each workflow that signs in, and the one account it signs in as. Workload identity
+# federation lets each account be used only by its own workflow file
+# (infra/terraform/bootstrap), so a job may never borrow another's.
+ACCOUNTS = {
+    "deploy.yml": "GCP_DEPLOYER_SA",
+    "nightly.yml": "GCP_EVAL_SA",
+    "canary.yml": "GCP_CANARY_SA",
+}
+
+
+def signs_in(job: dict[str, Any]) -> bool:
+    """Whether a job signs in to Google Cloud: by an auth step, or in the deploy it calls."""
+    return job.get("uses") == "./.github/workflows/deploy.yml" or any(
+        s.get("uses", "").startswith("google-github-actions/auth@") for s in steps(job)
+    )
+
+
+@pytest.mark.parametrize("name", ["ci.yml", *ACCOUNTS])
+def test_only_the_jobs_that_sign_in_to_google_cloud_may_mint_an_id_token(name: str) -> None:
+    loaded = workflow(name)
+
+    assert "id-token" not in loaded.get("permissions", {})
+    for job_name, job in loaded["jobs"].items():
+        minted = job.get("permissions", {}).get("id-token") == "write"
+        assert minted == signs_in(job), f"{name}: {job_name}"
+
+
+@pytest.mark.parametrize(("name", "account"), ACCOUNTS.items())
+def test_each_workflow_signs_in_as_its_own_account(name: str, account: str) -> None:
+    auth = [
+        s
+        for job in workflow(name)["jobs"].values()
+        for s in steps(job)
+        if s.get("uses", "").startswith("google-github-actions/auth@")
+    ]
+
+    assert auth
+    for found in auth:
+        assert found["with"]["service_account"] == f"${{{{ vars.{account} }}}}"
+
+
 # --- The deploy's rollback --------------------------------------------------------------
 
 

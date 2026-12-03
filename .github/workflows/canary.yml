@@ -22,9 +22,7 @@ on:
         default: ""
 
 permissions:
-  contents: write # the metrics, pushed to eval-history
-  issues: write # a failure's issue
-  id-token: write # workload identity federation
+  contents: read # each job asks for more only where it needs it
 
 concurrency:
   group: daily-canary
@@ -91,6 +89,10 @@ jobs:
     if: needs.plan.outputs.trial == 'true' || needs.plan.outputs.kept == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: write # the metrics, pushed to eval-history
+      issues: write # a failure's issue
+      id-token: write # workload identity federation, for this job alone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
