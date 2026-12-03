@@ -73,7 +73,14 @@ uv run poe api      # first, in one terminal
 uv run poe ui       # then, in another: http://127.0.0.1:8501
 ```
 
-**Ask** streams each question through the API and names the step under way; the answer then shows its sources (switch one on to read the cited page), a chart and table when it came from the facts database, the steps with their times, and thumbs up or down. **Results** lists the evaluations' headline numbers. `FRC_API_URL` points the UI at another API. Streamlit is in the `ui` dependency group, which `uv sync` installs by default.
+**Ask** streams each question through the API and names the step under way; the answer then shows its sources (switch one on to read the cited page), a chart and table when it came from the facts database, the steps with their times, and thumbs up or down. Its subtitle says what it covers: 84 SEC filings from 32 public companies, and reported figures for 40.
+
+- **An answer streams into the session,** not into one run of the page, so a click or a switch to another page while it comes doesn't lose it, and the page's inputs (the chat box, the examples, the sources, the thumbs) wait until it has come.
+- **A changed rating is sent again,** and after a thumbs down on an answer from the filings, "Try another answer" asks for a second one.
+- **A cited page that can't be loaded** (an outage, a refusal, a timeout) says so and asks you to close it and open it again; the failure isn't kept, so the next look asks the API again. Only a page the API doesn't have reads "The page couldn't be loaded."
+- **A failed search** on the **Search** page shows "Try again", which runs the same words again.
+
+**Results** lists the evaluations' headline numbers. `FRC_API_URL` points the UI at another API. Streamlit is in the `ui` dependency group, which `uv sync` installs by default.
 
 ## 9. Use the MCP server (needs Qdrant and the facts database; `ask_copilot` also needs the API)
 

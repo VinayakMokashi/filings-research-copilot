@@ -46,7 +46,7 @@ flowchart LR
    - the models, the tokens and the cost.
 
    The sources and the draft aren't in the response, so the API reads them from the graph's checkpoints (`Copilot.details`). Nothing is stored until a reader rates the answer.
-2. **A rating keeps its exchange.** `POST /v1/feedback` finds the exchange by the answer's request id and stores both in Firestore (`feedback/<id>`). The exchange goes in as JSON text, since Firestore can't hold the lists inside lists that a query result carries.
+2. **A rating keeps its exchange.** `POST /v1/feedback` finds the exchange by the answer's request id and stores both in Firestore (`feedback/<id>`). The exchange goes in as JSON text, since Firestore can't hold the lists inside lists that a query result carries. A reader who changes a rating sends it again, and each rating is kept as a record of its own; until 3 December 2026 the UI sent only a turn's first rating, so a thumbs up changed to a thumbs down stayed up, and "Try another answer" never appeared.
 3. **"Try another answer."** After a thumbs down on an answer from the filings, the UI asks for a second answer: `POST /v1/ask` with `retry_of`, the first answer's request id. The API answers:
    - the question as the copilot read it, on the same route;
    - with another arm, so the two answers differ in more than chance;
