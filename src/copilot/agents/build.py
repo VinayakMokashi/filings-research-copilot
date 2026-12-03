@@ -9,7 +9,8 @@
   decides only when the LLM call fails: the semantic router (company names and years
   masked, the nearest route centroid), or with `FRC_ROUTER_FALLBACK=classifier` the
   fine-tuned classifier in `FRC_ROUTER_MODEL_DIR` (ADR-0025);
-- a client for small talk, on the `small` role;
+- a client for small talk, on the `small` role, told which companies' filings the doc
+  agent searches (its own list of filings) and which have only reported figures;
 - the validator's checker on the `small` role, and the doc agent's client as the writer
   of revisions (step 5.3);
 - memory (step 5.5): a rewriter for follow-ups on the `strong` role, and notes about the
@@ -159,7 +160,9 @@ def build_components(
         hybrid=hybrid,
         matcher=matcher,
         chat=chat,
-        companies=[company.name for company in companies],
+        companies=[company.name for company in companies],  # the facts database's
+        filed=sorted({filing.company for filing in doc.filings}),  # the filings searched
+        filings=len(doc.filings),
         meters=meters,
         strict=batch,
         checker=checker,

@@ -312,6 +312,19 @@ def test_small_talk_uses_the_small_role_and_knows_the_companies() -> None:
     assert "Netflix, 3M" in chat.calls[0].messages[0]["content"]
 
 
+def test_small_talk_tells_the_filings_searched_from_the_figures_held() -> None:
+    chat = FakeLLM(["Hello! Ask me about 3M's or Netflix's filings."])
+    components = parts(["smalltalk"], chat=chat)
+    components.companies = ["Netflix", "3M", "Apple"]
+    components.filed, components.filings = ["3M", "Netflix"], 3
+
+    Copilot(components).ask("Which companies can you answer about?", thread_id="t")
+
+    prompt = chat.calls[0].messages[0]["content"]
+    assert "about 3 SEC filings from 2 public companies (3M, Netflix), and" in prompt
+    assert "figures of 3 companies: those and Apple, whose filings it doesn't search." in prompt
+
+
 def test_decline_and_brief_reply_without_a_model_call() -> None:
     chat = FakeLLM([])
     pilot = copilot(["decline", "brief"], chat=chat)
