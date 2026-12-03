@@ -81,7 +81,7 @@ The deployment is built so that nothing costs money while nobody is using it ([A
 - Firestore for quotas, the answer cache and feedback, and Qdrant Cloud's free tier for the vectors;
 - keyless deploys from GitHub Actions through Workload Identity Federation, all in Terraform ([ADR-0032](decisions/0032-continuous-deployment.md)).
 
-Measured from the billing export, which isn't committed, an idle month costs about $2.10 once the trial's credit ends, $2.07 of it the stopped database's storage, and a demo hour $0.014. Under 30 simulated visitors, one API instance served cached answers in 49 ms at the median with no failures ([report](eval/deployment.md)).
+Measured from the billing export, which isn't committed, an idle month costs about $2.10 before credits (the credit ends 22 December 2026), $2.07 of it the stopped database's storage, and a demo hour $0.014 (about $0.015 with the database's ten-minute start). Under 30 simulated visitors, one API instance served cached answers in 49 ms at the median with no failures ([report](eval/deployment.md)).
 
 Four surprises are worth knowing, each found by measuring:
 
