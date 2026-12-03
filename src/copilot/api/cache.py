@@ -6,8 +6,10 @@ answers that are safe to reuse are kept and served:
 
 - **a new conversation from an anonymous caller,** since a follow-up depends on its
   conversation and a named user's question may be rewritten from their notes;
-- **an answer the copilot actually gave,** never a refusal, a decline or a "try again
-  later";
+- **an answer the copilot actually gave, whole,** never a refusal, a decline or a "try
+  again later", nor an answer with a part missing for a passing reason: a brief with a
+  section that failed, a filing answer the validator couldn't check, or a data answer
+  whose written analysis failed. A stored answer is checked again before it is served;
 - **younger than the time to live** (`FRC_API_CACHE_DAYS`, seven days; 0 turns the cache
   off).
 
@@ -32,6 +34,8 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 _SPACE = re.compile(r"\s+")
+# text2sql-analyst's whole answer when its written analysis failed (quota or a bad reply)
+_STAND_IN = re.compile(r"Here are the results \(\d+ rows\)\.")
 _QUOTES = str.maketrans(
     {
         "\N{LEFT SINGLE QUOTATION MARK}": "'",
@@ -62,8 +66,27 @@ class AnswerCache(Protocol):
 
 
 def reusable(response: dict[str, Any]) -> bool:
-    """Whether a response may be served again: an answer, not a refusal or an error."""
-    return bool(response.get("answered")) and not response.get("error")
+    """Whether a response may be served again: a whole answer, not a refusal or an error."""
+    answered = bool(response.get("answered")) and not response.get("error")
+    return answered and not incomplete(response)
+
+
+def incomplete(response: dict[str, Any]) -> bool:
+    """Whether an answer lacks a part that a run at another time would likely have: a brief
+    section whose call or check failed; a check by the validator that was refused or came
+    back unreadable, which the response shows only as a filing answer left unchecked (in
+    the API, every answer the doc or hybrid agent writes is checked when the checker
+    answers); or a data answer whose written analysis failed, which is then
+    text2sql-analyst's stand-in."""
+    validation = response.get("validation") or {}
+    brief = response.get("brief") or {}
+    if validation.get("error") or any(s.get("error") for s in brief.get("sections") or []):
+        return True
+    from_filings = response.get("route") in ("doc", "hybrid") or bool(response.get("handoff"))
+    if from_filings and not validation.get("checked"):
+        return True
+    text = str(response.get("text") or "")
+    return response.get("route") == "data" and _STAND_IN.fullmatch(text) is not None
 
 
 class MemoryCache:

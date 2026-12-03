@@ -326,7 +326,7 @@ def _admit(services: Services, request: Request, body: AskRequest, key: str) -> 
     now = datetime.now(UTC)
     if services.cache is not None and cacheable(body):
         stored = services.cache.get(key, now)
-        if stored is not None:
+        if stored is not None and reusable(stored.response):  # it may predate today's rules
             return Admission(cached=stored)
     return Admission(counted=take_quota(services, request, now))
 

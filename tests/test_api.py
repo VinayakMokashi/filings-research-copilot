@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,11 +44,13 @@ class FakeCopilot:
         answered: bool = True,
         arm: str | None = None,
         assignment: str | None = None,
+        reply: dict[str, Any] | None = None,
     ) -> None:
         self.fail = fail
         self.answered = answered
         self.arm = arm
         self.assignment = assignment
+        self.reply = reply or {}
         self.calls: list[tuple[str, str, str]] = []
         self.routes: list[str | None] = []
         self.avoided: list[str | None] = []
@@ -103,7 +105,7 @@ class FakeCopilot:
             "citations": [SOURCE],
             "arm": written[0],
         }
-        yield base | {"type": "response", **reply}
+        yield base | {"type": "response", **reply, **self.reply}
 
 
 class BrokenCopilot:
@@ -418,6 +420,24 @@ def test_an_unanswered_question_is_not_stored(tmp_path: Path) -> None:
             client.post("/v1/ask", json={"question": QUESTION})
 
     assert len(copilot.calls) == 2
+
+
+def test_an_answer_with_a_part_missing_is_neither_stored_nor_served(tmp_path: Path) -> None:
+    unchecked = {"route": "doc", "validation": {"checked": False}}  # the validator failed
+    services = with_cache(tmp_path, copilot=FakeCopilot(reply=unchecked))
+    copilot = services.copilot
+    assert isinstance(copilot, FakeCopilot)
+    cache = services.cache
+    assert isinstance(cache, MemoryCache)
+    earlier = {"text": "Capex was $1,577 million [1].", "answered": True} | unchecked
+    cache.put("What did 3M earn in 2018?", earlier, datetime.now(UTC))  # stored before
+    with TestClient(api.create_app(services)) as client:
+        for _ in range(2):
+            client.post("/v1/ask", json={"question": QUESTION})
+        replay = sse(client.post("/v1/ask", json={"question": "What did 3M earn in 2018?"}).text)
+
+    assert len(copilot.calls) == 3  # each asked afresh
+    assert all(data.get("event") != "cache" for _, data in replay)
 
 
 def test_a_cached_answer_costs_no_quota(tmp_path: Path) -> None:
