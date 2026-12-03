@@ -41,7 +41,7 @@ One fact changed the plan. From 3 to 15 November the live API answered 3 questio
    - **Each answer's cost is kept,** so the report can show a reward with a cost penalty too, as ADR-0029 did.
 4. **The rewards,** each between 0 and 1:
    - **a thumbs up** is 1, and a thumbs down 0;
-   - **the judge** gives 1 when every cited sentence is supported, and 0 otherwise, including a refusal. It is the nightly evaluation's faithfulness check (prompt 1), on Cerebras's Qwen with reasoning off. It scores half of the visitors' bandit answers, chosen at random, and every canary answer.
+   - **the judge** gives 1 when every sentence is cited and supported, and 0 otherwise, including a refusal. It is the nightly evaluation's faithfulness check (prompt 1), on Cerebras's Qwen with reasoning off. It scores half of the visitors' bandit answers, chosen at random, and every canary answer.
    - **No reward** comes from a retry's answer, which follows a thumbs down and so a harder question than the arm usually gets, or from an answer served from the cache.
 5. **State,** in Firestore `bandit/answer-arms`: each arm's count and reward sum, raised with atomic increments, so no transaction is needed.
 6. **The cap.** `FRC_BANDIT_DAILY_USD` is 0.25 in the deployment and 0 (off) everywhere else.
