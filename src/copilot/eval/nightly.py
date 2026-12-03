@@ -189,6 +189,14 @@ def _items(results_dir: Path, suite: str, run: str) -> dict[str, dict[str, Any]]
     return {}
 
 
+def _judge_error(verdict: Mapping[str, Any] | None) -> float | None:
+    """1.0 when the judge's reply for a question couldn't be read, as its rows record it
+    (`judge_error`); None when the question wasn't judged or the rows don't say."""
+    if verdict is None or verdict.get("judge_error") is None:
+        return None
+    return float(bool(verdict["judge_error"]))
+
+
 def copilot_rows(
     answers_file: Path, results_dir: Path, run: str, ids: Sequence[str]
 ) -> list[dict[str, Any]]:
@@ -196,7 +204,11 @@ def copilot_rows(
 
     Its answers file is read rather than its summary, which only a finished run writes, so
     a night cut short by its cap still counts what it answered. Only ids, categories and
-    numbers are kept."""
+    numbers are kept.
+
+    A verdict the judge failed to give (its reply couldn't be read, which the judge counts
+    as incorrect) says nothing about the answer: it is kept as `judge_error` and left out
+    of `correct`, so a judge failure never reads as the copilot's regression."""
     answers = {row["id"]: row for row in _jsonl(answers_file)}
     judged = _items(results_dir, "correctness", run)
     checked = _items(results_dir, "faithfulness", run)
@@ -208,13 +220,15 @@ def copilot_rows(
         verdict, check = judged.get(question_id), checked.get(question_id)
         kind = answer.get("kind", answer.get("route"))
         cites = kind in CITING_KINDS and answer.get("answerable")
+        judge_error = _judge_error(verdict)
         rows.append(
             {
                 "id": question_id,
                 "question_type": answer["question_type"],
                 "route": answer.get("route", ""),
                 "answered": float(bool(answer.get("answerable"))),
-                "correct": None if verdict is None else float(verdict["correct"]),
+                "correct": None if verdict is None or judge_error else float(verdict["correct"]),
+                "judge_error": judge_error,
                 "faithful": float(check["faithful"]) if cites and check is not None else None,
                 "revised": float(answer.get("revisions", 0) > 0),
                 "handed_on": float(answer.get("handoff") is not None),
@@ -257,10 +271,13 @@ def summary(
     routing: Sequence[Mapping[str, Any]],
     sql: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """The night's headline numbers, each with its 95% interval and the questions behind it."""
+    """The night's headline numbers, each with its 95% interval and the questions behind it,
+    and how many verdicts the judge failed to give (None when its rows don't say)."""
     seconds = sorted(float(row["seconds"]) for row in copilot)
+    errors = [row["judge_error"] for row in copilot if row.get("judge_error") is not None]
     return {
         "correct": _mean(copilot, "correct"),
+        "judge_errors": round(sum(errors)) if errors else None,
         "answered": _mean(copilot, "answered"),
         "faithful": _mean(copilot, "faithful"),
         "routing_accuracy": _mean(routing, "accuracy"),
