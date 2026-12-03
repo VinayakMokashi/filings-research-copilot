@@ -529,7 +529,11 @@ BRIEF_CASES = [
 
 
 def jury_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: list[dict[str, Any]], reply: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rows: list[dict[str, Any]],
+    reply: str,
+    cases: Sequence[BriefCase] = BRIEF_CASES,
 ) -> tuple[int, dict[str, Any], FakeLLM]:
     """scripts/jury_briefs.py on a brief run's rows, with the second judge replying `reply`."""
     module = script("jury_briefs")
@@ -539,7 +543,7 @@ def jury_run(
     (directory / "items.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
     llm = FakeLLM(lambda messages, role: reply)
     monkeypatch.setattr(module, "get_settings", lambda: settings)
-    monkeypatch.setattr(module.briefs, "load_briefs", lambda path: BRIEF_CASES)
+    monkeypatch.setattr(module.briefs, "load_briefs", lambda path: list(cases))
     monkeypatch.setattr(module, "LLMGateway", lambda settings: llm)
     monkeypatch.setattr(module, "CachedLLM", lambda client, path, models: client)
     monkeypatch.setattr(module, "PacedLLM", lambda client, **kwargs: client)
@@ -578,3 +582,39 @@ def test_the_brief_jury_compares_only_the_briefs_both_judges_read(
     assert (jury["briefs"], jury["briefs_without_a_model_call"], jury["items"]) == (2, 1, 4)
     assert jury["agreement"] == 0.75  # 3 of the 4 items both judges read
     assert len(llm.calls) == 2
+
+
+def test_the_brief_jury_scores_both_judges_per_brief(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    longer = BriefCase(
+        id="b04",
+        company="Acme Corp",
+        filing="ACMECORP_2031_10K",
+        request="Brief me on Acme Corp's gadget business in fiscal 2031.",
+        rubric=["Gives the gadget sales", "Gives the gadget margin", "Names the gadget risks"],
+    )
+    rows = [
+        {
+            "id": "b01",
+            "text": "Widget sales rose [1].",
+            "met": [True, False],
+            "rubric": 0.5,
+            "judge": "m",
+        },
+        {
+            "id": "b04",
+            "text": "Gadgets sold well [1].",
+            "met": [True, True, True],
+            "rubric": 1.0,
+            "judge": "m",
+        },
+    ]
+
+    # The second judge meets items 1 and 2 of each: 1.0 of b01, 2/3 of b04
+    code, jury, _ = jury_run(tmp_path, monkeypatch, rows, BOTH_MET, [*BRIEF_CASES, longer])
+
+    assert code == 0
+    assert jury["first_rubric"] == 0.75  # (0.5 + 1.0) / 2, not 4 of 5 items pooled (0.8)
+    assert jury["second_rubric"] == round((1.0 + 2 / 3) / 2, 4)
+    assert jury["rubric_basis"].startswith("per brief")
