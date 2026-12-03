@@ -479,6 +479,19 @@ def test_a_brief_and_an_answer_to_the_same_words_are_stored_apart(tmp_path: Path
     assert again[1][1]["event"] == "cache"
 
 
+def test_a_question_that_starts_like_a_briefs_key_never_reaches_a_brief(tmp_path: Path) -> None:
+    services = with_cache(tmp_path)
+    copilot = services.copilot
+    assert isinstance(copilot, FakeCopilot)
+    request = "Write a brief on 3M's 2022 results"
+    with TestClient(api.create_app(services)) as client:
+        client.post("/v1/ask", json={"question": f"[Brief] {request}"})
+        brief = sse(client.post("/v1/brief", json={"question": request}).text)
+
+    assert copilot.routes == [None, "brief"]  # the crew wrote the brief
+    assert all(data.get("event") != "cache" for _, data in brief)
+
+
 def asked(client: TestClient, body: dict[str, Any], **headers: str) -> list[tuple[str, Any]]:
     return sse(client.post("/v1/ask", json=body, headers=headers).text)
 

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from copilot.api.cache import MemoryCache, PostgresCache, normalise_question, reusable
+from copilot.api.cache import (
+    MemoryCache,
+    PostgresCache,
+    cache_key,
+    normalise_question,
+    reusable,
+)
+from copilot.api.firestore import _answer_id
 from copilot.config import get_settings
 
 NOW = datetime(2026, 10, 26, 12, 0, tzinfo=UTC)
@@ -53,6 +61,20 @@ def test_an_answer_with_a_part_missing_is_not_reusable() -> None:
     assert reusable(data | {"validation": {"checked": False}})  # data answers aren't checked
     assert not reusable(data | {"text": "Here are the results (3 rows)."})
     assert reusable({"text": "Hello!", "answered": True, "route": "smalltalk"})
+
+
+def test_a_brief_is_stored_under_a_key_no_question_can_have() -> None:
+    request = "Write a brief on Acme's 2022 results"
+    cache = MemoryCache(timedelta(days=7))
+    cache.put(f"[Brief] {request}", REPLY, NOW)  # asked as a question
+
+    assert cache.get(request, NOW, "brief") is None
+    assert cache_key(f"[brief] {request}") != cache_key(request, "brief")
+    assert cache_key(f"brief\n{request}") != cache_key(request, "brief")
+    assert cache_key(request) == normalise_question(request)  # answers keep their keys
+    question_id = hashlib.sha256(normalise_question(request).encode()).hexdigest()
+    assert _answer_id(request) == question_id  # and so do their Firestore documents
+    assert _answer_id(request, "brief") != question_id
 
 
 def test_a_stored_answer_expires() -> None:
