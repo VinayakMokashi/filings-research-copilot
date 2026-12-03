@@ -28,6 +28,12 @@ variable "github_repository_id" {
   default     = "1421062366"
 }
 
+variable "github_repository" {
+  description = "The repository's owner/name as GitHub writes it in a workflow's token (job_workflow_ref). Change it if the repository is renamed or transferred."
+  type        = string
+  default     = "VinayakMokashi/filings-research-copilot"
+}
+
 variable "github_owner_id" {
   description = "Numeric ID of the repository's owner on GitHub."
   type        = string
