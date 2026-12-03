@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 import pytest
 from mcp import Client, StdioServerParameters
+from mcp.server.mcpserver.exceptions import ResourceError
 from qdrant_client.http.exceptions import ResponseHandlingException
 from starlette.testclient import TestClient
 
@@ -24,7 +25,7 @@ from copilot.facts.database import SCHEMA
 from copilot.facts.metrics import METRICS
 from copilot.ingest.pdf import Page, write_pages
 from copilot.mcp.library import Library, LibraryError, find_metric
-from copilot.mcp.server import create_server, to_answer, transport_security
+from copilot.mcp.server import create_server, page_number, to_answer, transport_security
 from copilot.retrieval.query import CompanyMatcher, Filing
 from copilot.retrieval.search import Hit, Mode
 
@@ -435,6 +436,23 @@ def test_resources_and_prompt(tmp_path: Path) -> None:
     assert message.startswith("Compare 3M and Boeing on revenue.")
     assert "query_financials" in message
     assert "should be a number" in bad
+
+
+def test_a_page_that_isnt_plain_digits_is_refused_clearly(tmp_path: Path) -> None:
+    server = create_server(library_of(tmp_path), api(stream))
+
+    async def scenario() -> str:
+        async with Client(server) as client:
+            try:
+                await client.read_resource("filing://3M_2018_10K/²")  # a superscript 2
+            except Exception as exc:  # the SDK raises the server's error
+                return str(exc)
+        return "no error"
+
+    assert "The page should be a number, not '²'." in asyncio.run(scenario())
+    with pytest.raises(ResourceError, match="should be a number"):
+        page_number("9" * 5000)  # more digits than int() reads from text
+    assert page_number("60") == 60
 
 
 def test_http_transport_refuses_other_hosts(tmp_path: Path) -> None:
