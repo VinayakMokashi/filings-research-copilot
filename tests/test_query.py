@@ -152,6 +152,21 @@ def test_resolve_falls_back_to_the_company_or_to_everything() -> None:
     assert resolve(QueryCues(years=(2022,)), FILINGS) is None
 
 
+@pytest.mark.parametrize(
+    ("question", "filings"),
+    [
+        ("What did Acme report in its Q2 10-Q for 2023?", ["ACME_2023Q2_10Q"]),
+        ("Did Acme's 2Q 10-Q of fiscal 2023 name new risks?", ["ACME_2023Q2_10Q"]),
+        ("Did Acme's fiscal 10-K for 2023 name new risks?", ["ACME_2023_10K"]),
+    ],
+)
+def test_a_forms_number_isnt_read_as_a_year(question: str, filings: list[str]) -> None:
+    cues = understand(question, CompanyMatcher(["Acme"], {}))
+
+    assert (cues.years, cues.quarters) == ((2023,), ())
+    assert resolve(cues, FILINGS) == filings
+
+
 def test_filings_read_quarters_and_dates_from_document_names() -> None:
     def document(name: str, doc_type: str, period: int) -> Document:
         return Document(

@@ -83,17 +83,20 @@ _ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4}
 _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _YEAR = r"(?:19[89]\d|20[0-4]\d)"
 _FY = r"(?:fy|fiscal\s+year|fiscal)"
+# A year of four or two digits ("2023", "'23"), but not a form's number: "Q2 10-Q" is the
+# second quarter's report, not the second quarter of 2010.
+_YEAR_DIGITS = r"'?(\d{4}|\d{2})\b(?!-?[kq]\b)"
 
 _QUARTER_PATTERNS = (
-    re.compile(rf"\bq([1-4])\s*(?:of\s+)?(?:{_FY}\s*)?'?(\d{{4}}|\d{{2}})\b", re.I),
+    re.compile(rf"\bq([1-4])\s*(?:of\s+)?(?:{_FY}\s*)?{_YEAR_DIGITS}", re.I),
     re.compile(rf"\b({_YEAR})\s*q([1-4])\b", re.I),
-    re.compile(r"\b([1-4])q\s*'?(\d{4}|\d{2})\b", re.I),
+    re.compile(rf"\b([1-4])q\s*{_YEAR_DIGITS}", re.I),
     re.compile(
         rf"\b(first|second|third|fourth)\s+(?:fiscal\s+)?quarter\s+(?:of\s+)?(?:{_FY}\s*)?({_YEAR})\b",
         re.I,
     ),
 )
-_FISCAL_YEAR = re.compile(rf"\b{_FY}\s*'?(\d{{4}}|\d{{2}})\b", re.I)
+_FISCAL_YEAR = re.compile(rf"\b{_FY}\s*{_YEAR_DIGITS}", re.I)
 _BARE_YEAR = re.compile(rf"\b({_YEAR})\b")
 _DATES = (
     re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+({_YEAR})\b", re.I),
