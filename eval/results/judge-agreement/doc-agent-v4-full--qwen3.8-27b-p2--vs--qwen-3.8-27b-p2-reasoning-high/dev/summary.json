@@ -2,8 +2,8 @@
   "suite": "judge-agreement",
   "run": "doc-agent-v4-full--qwen3.8-27b-p2--vs--qwen-3.8-27b-p2-reasoning-high",
   "split": "dev",
-  "created": "2026-10-26T23:46:38.009954Z",
-  "questions": 100,
+  "created": "2026-12-03T13:20:08.281784Z",
+  "questions": 94,
   "test_split_opened": false,
   "system": {
     "answers_run": "doc-agent-v4-full",
@@ -14,6 +14,7 @@
       "qwen3.8-27b-p2": 0,
       "qwen-3.8-27b-p2-reasoning-high": 9
     },
+    "left_out_without_a_model_call": 6,
     "positive_difference_mcnemar_p": 0.2188,
     "disagreements": [
       "financebench_id_00684",
@@ -27,58 +28,57 @@
       "qwen3.8-27b-p2 correct, qwen-3.8-27b-p2-reasoning-high correct": 60,
       "qwen3.8-27b-p2 correct, qwen-3.8-27b-p2-reasoning-high incorrect": 5,
       "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2-reasoning-high correct": 1,
-      "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2-reasoning-high incorrect": 28,
-      "qwen3.8-27b-p2 refused, qwen-3.8-27b-p2-reasoning-high refused": 6
+      "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2-reasoning-high incorrect": 28
     }
   },
   "confidence": 0.95,
   "resamples": 10000,
   "metrics": {
     "agree": {
-      "mean": 0.94,
-      "low": 0.89,
-      "high": 0.98
+      "mean": 0.9361702127659575,
+      "low": 0.8829787234042553,
+      "high": 0.9787234042553191
     },
     "first_positive": {
-      "mean": 0.65,
-      "low": 0.56,
-      "high": 0.74
+      "mean": 0.6914893617021277,
+      "low": 0.5957446808510638,
+      "high": 0.7872340425531915
     },
     "second_positive": {
-      "mean": 0.61,
-      "low": 0.51,
-      "high": 0.71
+      "mean": 0.648936170212766,
+      "low": 0.5531914893617021,
+      "high": 0.7446808510638298
     },
     "cohens_kappa": {
-      "mean": 0.880999603332011,
-      "low": 0.7771102252279546,
-      "high": 0.9619627234689996
+      "mean": 0.8559018906489525,
+      "low": 0.7307297183703432,
+      "high": 0.9533267130089373
     }
   },
   "by": {
     "question_type": {
       "domain-relevant": {
-        "questions": 34,
+        "questions": 32,
         "metrics": {
           "agree": {
-            "mean": 0.8529411764705882,
-            "low": 0.7352941176470589,
-            "high": 0.9705882352941176
+            "mean": 0.84375,
+            "low": 0.71875,
+            "high": 0.96875
           },
           "first_positive": {
-            "mean": 0.5882352941176471,
-            "low": 0.4117647058823529,
-            "high": 0.7352941176470589
+            "mean": 0.625,
+            "low": 0.46875,
+            "high": 0.78125
           },
           "second_positive": {
-            "mean": 0.5,
-            "low": 0.3235294117647059,
-            "high": 0.6764705882352942
+            "mean": 0.53125,
+            "low": 0.34375,
+            "high": 0.6875
           }
         }
       },
       "metrics-generated": {
-        "questions": 33,
+        "questions": 31,
         "metrics": {
           "agree": {
             "mean": 1.0,
@@ -86,34 +86,34 @@
             "high": 1.0
           },
           "first_positive": {
-            "mean": 0.8787878787878788,
-            "low": 0.7575757575757576,
-            "high": 0.9696969696969697
+            "mean": 0.9354838709677419,
+            "low": 0.8387096774193549,
+            "high": 1.0
           },
           "second_positive": {
-            "mean": 0.8787878787878788,
-            "low": 0.7575757575757576,
-            "high": 0.9696969696969697
+            "mean": 0.9354838709677419,
+            "low": 0.8387096774193549,
+            "high": 1.0
           }
         }
       },
       "novel-generated": {
-        "questions": 33,
+        "questions": 31,
         "metrics": {
           "agree": {
-            "mean": 0.9696969696969697,
-            "low": 0.9090909090909091,
+            "mean": 0.967741935483871,
+            "low": 0.9032258064516129,
             "high": 1.0
           },
           "first_positive": {
-            "mean": 0.48484848484848486,
-            "low": 0.30303030303030304,
-            "high": 0.6666666666666666
+            "mean": 0.5161290322580645,
+            "low": 0.3548387096774194,
+            "high": 0.6774193548387096
           },
           "second_positive": {
-            "mean": 0.45454545454545453,
-            "low": 0.2727272727272727,
-            "high": 0.6363636363636364
+            "mean": 0.4838709677419355,
+            "low": 0.3225806451612903,
+            "high": 0.6451612903225806
           }
         }
       }

@@ -1,21 +1,21 @@
 # judge-agreement: doc-agent-v4-full--qwen3.8-27b-p2--vs--qwen-3.8-27b-p2-reasoning-high (dev)
 
-100 questions, 95% bootstrap intervals (10,000 resamples), 2026-10-26 23:46 UTC
+94 questions, 95% bootstrap intervals (10,000 resamples), 2026-12-03 13:20 UTC
 
 | Metric | Mean | 95% interval |
 |---|---|---|
-| agree | 0.940 | 0.890 to 0.980 |
-| first_positive | 0.650 | 0.560 to 0.740 |
-| second_positive | 0.610 | 0.510 to 0.710 |
-| cohens_kappa | 0.881 | 0.777 to 0.962 |
+| agree | 0.936 | 0.883 to 0.979 |
+| first_positive | 0.691 | 0.596 to 0.787 |
+| second_positive | 0.649 | 0.553 to 0.745 |
+| cohens_kappa | 0.856 | 0.731 to 0.953 |
 
 ## By question type
 
 | Question type | Questions | agree | first_positive | second_positive |
 |---|---|---|---|---|
-| domain-relevant | 34 | 0.853 (0.74 to 0.97) | 0.588 (0.41 to 0.74) | 0.500 (0.32 to 0.68) |
-| metrics-generated | 33 | 1.000 (1.00 to 1.00) | 0.879 (0.76 to 0.97) | 0.879 (0.76 to 0.97) |
-| novel-generated | 33 | 0.970 (0.91 to 1.00) | 0.485 (0.30 to 0.67) | 0.455 (0.27 to 0.64) |
+| domain-relevant | 32 | 0.844 (0.72 to 0.97) | 0.625 (0.47 to 0.78) | 0.531 (0.34 to 0.69) |
+| metrics-generated | 31 | 1.000 (1.00 to 1.00) | 0.935 (0.84 to 1.00) | 0.935 (0.84 to 1.00) |
+| novel-generated | 31 | 0.968 (0.90 to 1.00) | 0.516 (0.35 to 0.68) | 0.484 (0.32 to 0.65) |
 
 ## System
 
@@ -26,8 +26,7 @@
     "qwen3.8-27b-p2 correct, qwen-3.8-27b-p2-reasoning-high correct": 60,
     "qwen3.8-27b-p2 correct, qwen-3.8-27b-p2-reasoning-high incorrect": 5,
     "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2-reasoning-high correct": 1,
-    "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2-reasoning-high incorrect": 28,
-    "qwen3.8-27b-p2 refused, qwen-3.8-27b-p2-reasoning-high refused": 6
+    "qwen3.8-27b-p2 incorrect, qwen-3.8-27b-p2-reasoning-high incorrect": 28
   },
   "disagreements": [
     "financebench_id_00684",
@@ -42,6 +41,7 @@
     "qwen3.8-27b-p2": 0
   },
   "first": "qwen3.8-27b-p2",
+  "left_out_without_a_model_call": 6,
   "positive_difference_mcnemar_p": 0.2188,
   "second": "qwen-3.8-27b-p2-reasoning-high",
   "suite": "correctness"
