@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -278,6 +279,44 @@ def test_the_search_page_lists_passages_and_counts_a_page_opened(
 
     assert clicks == [("s1", 1)]  # opened twice, counted once
     assert "The whole page." in [text.value for text in app.text]
+
+
+def test_a_page_that_failed_to_load_loads_when_opened_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from copilot.ui import app as ui
+
+    fetched: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/search":
+            return httpx.Response(200, json=FOUND)
+        if request.url.path == "/v1/search/click":
+            return httpx.Response(204)
+        fetched.append(request.url.path)
+        if len(fetched) == 1:  # a cold start, or a moment's outage
+            return httpx.Response(503, text="Service Unavailable")
+        return httpx.Response(200, json={"label": "3M, PDF page 3", "text": "The whole page."})
+
+    class Client(CopilotClient):
+        def __init__(self, base_url: str, visitor: str, *, id_token: bool = False) -> None:
+            super().__init__(base_url, visitor, transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(ui, "CopilotClient", Client)
+    ui.page.clear()  # cited pages are kept for every session of the process
+
+    app = AppTest.from_function(search_script, default_timeout=60).run()
+    app.text_input(key="search_query").set_value("3M capex").run()
+    app.toggle(key="read-s1-0").set_value(True).run()
+
+    assert ui.UNAVAILABLE in [text.value for text in app.text]
+    app.toggle(key="read-s1-0").set_value(False).run()
+    app.toggle(key="read-s1-0").set_value(True).run()
+
+    assert not app.exception
+    assert "The whole page." in [text.value for text in app.text]
+    app.run()
+    assert fetched == ["/v1/sources/3M_2018_10K/1"] * 2  # the failure wasn't kept; the page is
 
 
 def test_a_chart_shows_years_as_years() -> None:

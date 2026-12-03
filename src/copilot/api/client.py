@@ -148,6 +148,11 @@ def visitor_from_forwarded(headers: Mapping[str, str], fallback: str) -> str:
     return hashlib.sha256(address.encode()).hexdigest()[:32]
 
 
+class PageUnavailableError(Exception):
+    """A cited page the API couldn't serve just now (an outage, a refusal, a timeout, a
+    failed signature), as against one it doesn't have: asking again may work."""
+
+
 class CopilotClient:
     """The API at `base_url`, as one visitor: the visitor's id goes with every question.
 
@@ -243,12 +248,24 @@ class CopilotClient:
             return False
 
     def source(self, doc_name: str, page: int) -> dict[str, Any] | None:
-        """A cited page's label, section and text, or None when it can't be had."""
+        """A cited page's label, section and text, or None when the API has no such page.
+
+        Any other failure raises `PageUnavailableError`, so a caller that keeps pages never
+        keeps an outage as a page that isn't there."""
         try:
             response = self._http.get(f"/v1/sources/{doc_name}/{page}")
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
+            raise PageUnavailableError(
+                f"The page couldn't be fetched: {type(exc).__name__}."
+            ) from exc
+        if response.status_code == 404:
             return None
-        found: dict[str, Any] = response.json() if response.status_code == 200 else {}
+        if response.status_code != 200:
+            raise PageUnavailableError(f"The API answered with HTTP {response.status_code}.")
+        try:
+            found: dict[str, Any] = response.json()
+        except ValueError as exc:
+            raise PageUnavailableError("The API's answer wasn't JSON.") from exc
         return found or None
 
     def ready(self) -> dict[str, Any]:
