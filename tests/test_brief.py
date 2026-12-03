@@ -275,4 +275,50 @@ def test_a_rate_limit_stops_a_strict_crew_and_empties_a_section_otherwise() -> N
         brief.BriefCrew(*specialists, llm, llm, strict=True, workers=1).run("Brief on Acme")
     result = brief.BriefCrew(*specialists, llm, llm, workers=1).run("Brief on Acme")
     assert result.sections[1].error == "429"
-    assert result.missing == ["Risks"]
+    assert (result.missing, result.failed) == ([], ["Risks"])
+
+
+UNREAD = Answer("Acme risks 2022?", False, "", "", [], [], error="The reply isn't an answer.")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [LLMError("The strong model call failed: Timeout"), UNREAD],
+    ids=["call failed", "reply unreadable"],
+)
+def test_a_section_a_failed_call_left_unwritten_is_named_apart(
+    failure: LLMError | Answer,
+) -> None:
+    llm = planner_and_editor(PLAN, "Revenue was $10.0 billion [1].")
+    crew = brief.BriefCrew(
+        Specialist({"Acme risks 2022?": failure}),  # type: ignore[dict-item]
+        Specialist({"Acme revenue 2022?": RESULTS}),
+        llm,
+        llm,
+        workers=1,
+    )
+
+    result = crew.run("Write a brief on Acme's 2022.")
+
+    assert (result.missing, result.failed) == ([], ["Risks"])
+    assert result.sections[1].error
+    markdown = result.markdown()
+    assert "*Not written, because a model or search call failed: Risks.*" in markdown
+    assert "Not covered" not in markdown
+
+
+def test_a_brief_whose_every_section_met_a_spent_quota_asks_to_try_later() -> None:
+    limited = LLMError("429", rate_limited=True)
+    llm = planner_and_editor(PLAN, "unused")
+    crew = brief.BriefCrew(
+        Specialist({"Acme risks 2022?": limited}),  # type: ignore[dict-item]
+        Specialist({"Acme revenue 2022?": limited}),  # type: ignore[dict-item]
+        llm,
+        llm,
+        workers=1,
+    )
+
+    with pytest.raises(LLMError) as raised:
+        crew.run("Write a brief on Acme's 2022.")
+
+    assert raised.value.rate_limited

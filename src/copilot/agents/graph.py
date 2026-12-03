@@ -364,6 +364,7 @@ def brief_record(written: Brief) -> dict[str, Any]:
                 for section in written.sections
             ],
             "missing": written.missing,
+            "failed": written.failed,  # sections a failed call left unwritten
             "summary_cut": len(written.summary_dropped),
             "seconds": written.seconds,
         },
