@@ -77,3 +77,4 @@ The API answered no visitor's question in the week: its request log holds only t
 - **The log:** Firestore `bandit-answers`, one record per answer an arm wrote: the arm, the group, canary or visitor, the cost and the rewards, with no question or answer text. `poe bandit-report` keeps a copy under `data/processed/bandit/`, which isn't committed.
 - **The canary's days:** `canary/history.jsonl` and `canary/runs/` on the `eval-history` branch.
 - **The spend by day:** the API's `llm.spend` events (labels `bandit.arm` and `bandit.judge`); the days' `quotas` documents in Firestore expire.
+- **The provider's bill:** Cerebras's billing page, read on 23 November, showed $6.17 for November to that day: the nightly runs $5.03, the bandit $0.70 and the paid fallback $0.44.
