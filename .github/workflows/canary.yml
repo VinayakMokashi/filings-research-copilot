@@ -137,14 +137,16 @@ jobs:
             --per-day "$QUESTIONS" --out "$RUNNER_TEMP/canary" --history history/canary
           echo "exit=$?" >> "$GITHUB_OUTPUT"
 
+      # `cell` shows false as false: jq's `//` would blank it like a missing value.
       - name: Summarise the day
         if: always() && steps.day.outputs.exit != ''
         run: |
           day="$RUNNER_TEMP/canary/canary.json"
           [ -f "$day" ] || { echo "No canary.json was written."; exit 1; }
-          jq -r '"| Question | Route | Arm | Group | Answered | Judged | Faithful | Seconds | Error |",
+          jq -r 'def cell: if . == null then "" else tostring end;
+                 "| Question | Route | Arm | Group | Answered | Judged | Faithful | Seconds | Error |",
                  "|---|---|---|---|---|---|---|---|---|",
-                 (.rows[] | "| \(.id) | \(.route // "") | \(.arm // "") | \(.assignment // "") | \(.answered // "") | \(.judged // "") | \(.faithful // "") | \(.seconds) | \(.error // "") |"),
+                 (.rows[] | "| \(.id) | \(.route // "") | \(.arm // "") | \(.assignment // "") | \(.answered | cell) | \(.judged | cell) | \(.faithful | cell) | \(.seconds) | \(.error // "") |"),
                  "", "Summary: \(.summary | tostring)",
                  "", "Drift: \(.drift.checks // {} | tostring)"' "$day" >> "$GITHUB_STEP_SUMMARY"
 

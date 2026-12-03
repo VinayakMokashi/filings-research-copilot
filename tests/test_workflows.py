@@ -632,3 +632,17 @@ def test_the_nightly_plans_and_keeps_its_night_with_the_scripts() -> None:
     assert "scripts/keep_history.py" in keep["run"]
     assert "--key date --key set" in keep["run"]
     assert ">> history/nightly/history.jsonl" not in keep["run"]
+
+
+# --- The canary's job summary -----------------------------------------------------------
+
+
+def test_the_canary_summary_shows_a_false_answer_or_verdict_as_false() -> None:
+    job = workflow("canary.yml")["jobs"]["ask"]
+    table = step(job, "Summarise the day")["run"]
+
+    # jq's `//` takes false for missing, so it would leave these cells blank
+    assert 'def cell: if . == null then "" else tostring end;' in table
+    for field in ("answered", "judged", "faithful"):
+        assert rf"\(.{field} | cell)" in table
+        assert f".{field} //" not in table
