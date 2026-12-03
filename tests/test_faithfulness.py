@@ -116,3 +116,20 @@ def test_uncited_answers_need_no_call_and_bad_replies_count_against() -> None:
     assert check(
         FakeLLM([json.dumps({"sentences": [{"n": 1, "supported": True}]})]), "A [1].", SOURCES
     ).faithful
+
+
+def test_a_reply_without_one_verdict_for_each_sentence_is_an_error() -> None:
+    text = "Capex was $1,749 million [1]. It rose [1][5]."
+
+    def reply(*numbers: int) -> str:
+        return json.dumps({"sentences": [{"n": n, "supported": True} for n in numbers]})
+
+    for wrong in (reply(), reply(1), reply(0, 1), reply(1, 1), reply(0, 1, 2)):
+        result = check(FakeLLM([wrong]), text, SOURCES)
+
+        assert result.error is not None
+        assert [c.supported for c in result.checks] == [False, False]
+    for right in (reply(2, 1), reply(1, 2, 3)):  # an entry past the last sentence shifts none
+        result = check(FakeLLM([right]), text, SOURCES)
+
+        assert (result.error, result.faithful) == (None, True)
