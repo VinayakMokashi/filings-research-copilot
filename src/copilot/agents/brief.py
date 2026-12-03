@@ -429,6 +429,8 @@ class BriefCrew:
             if self.strict and exc.rate_limited:
                 raise
             return unwritten(plan, str(exc)[:300], rate_limited=exc.rate_limited)
+        except Exception as exc:  # a search timed out, say: the other sections still stand
+            return unwritten(plan, type(exc).__name__)  # its message may hold an address
         if answer.error is not None and not answer.answerable:
             return Section(plan, answer, error=answer.error[:300])
         return self._check(plan, answer)
