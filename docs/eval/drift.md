@@ -31,7 +31,7 @@ Has anything under the copilot moved since the first nights? Three signals each 
 
 ## Results (23 November): the default windows
 
-By 23 November the history held 13 nights and 8 canary days, enough for every signal's windows of three (`poe drift-check`). Each value is the mean over the questions both windows asked, of each question's mean in its window.
+By 23 November the history held 13 nights and 8 canary days, enough for every signal's windows of three (`poe drift-check`). Each value is the mean over the questions both windows asked: of each question's first value in the reference window, and of its latest value in the recent window.
 
 | Source | Signal | Reference | Recent | Questions | Reference value | Recent value | Difference (95% interval) | p (Holm) |
 |---|---|---|---|---|---|---|---|---|
@@ -51,7 +51,7 @@ By 23 November the history held 13 nights and 8 canary days, enough for every si
 - **Three periods see a step, not a creep.** A slow change shows in the trend instead.
 - **The full night of 15 November answered 70 of its 100 questions,** so it adds only those 70 to the refusals.
 - **The nightly run's latency isn't tested.** It is paced for the free tier, so latency is read from the canary, whose requests are live and unpaced.
-- **The canary's latency reference holds a cold start.** 16 November's questions were asked at 00:18 IST, and the first took 77 s, so that question's reference mean is high. The check still found no drift, and a slower service would show on all twenty questions, not one.
+- **The canary's latency reference holds a cold start.** 16 November's questions were asked at 00:18 IST, and the first took 77 s, so that question's reference value is high. The check still found no drift, and a slower service would show on all twenty questions, not one.
 - **No alarm.** A drift is recorded in the history line, not raised as an issue: windows of three periods are small, so alarms would be mostly noise, and regressions already alarm ([ADR-0037](../decisions/0037-drift-checks.md)).
 
 ## Next
