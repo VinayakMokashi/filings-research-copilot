@@ -22,8 +22,9 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import threading
 from collections.abc import Callable, Mapping, Sequence
-from functools import cache, partial
+from functools import partial
 from typing import Annotated, Any
 
 import anyio.to_thread
@@ -306,11 +307,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def built_once(build: Callable[[], Library]) -> Callable[[], Library]:
+    """The library `build` makes, made on first use and then kept. The SDK runs sync tools
+    and resources in worker threads, so the first calls can come together; a lock makes
+    them wait for one build, where `functools.cache` would let each load the corpus and
+    its embedding model for itself."""
+    lock = threading.Lock()
+    built: list[Library] = []
+
+    def library() -> Library:
+        with lock:
+            if not built:
+                built.append(build())
+            return built[0]
+
+    return library
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     settings = Settings()
     configure_logging(settings.log_level, settings.log_format)
-    library = cache(partial(build_library, settings))
+    library = built_once(partial(build_library, settings))
     api = CopilotClient(settings.api_url, VISITOR, id_token=settings.api_id_token)
     server = create_server(library, api)
     if args.transport == "stdio":

@@ -7,6 +7,8 @@ import asyncio
 import json
 import sqlite3
 import sys
+import threading
+import time
 from collections.abc import Callable, Sequence
 from contextlib import closing
 from pathlib import Path
@@ -25,7 +27,13 @@ from copilot.facts.database import SCHEMA
 from copilot.facts.metrics import METRICS
 from copilot.ingest.pdf import Page, write_pages
 from copilot.mcp.library import Library, LibraryError, find_metric
-from copilot.mcp.server import create_server, page_number, to_answer, transport_security
+from copilot.mcp.server import (
+    built_once,
+    create_server,
+    page_number,
+    to_answer,
+    transport_security,
+)
 from copilot.retrieval.query import CompanyMatcher, Filing
 from copilot.retrieval.search import Hit, Mode
 
@@ -199,6 +207,33 @@ def test_index_is_built_once_and_its_outage_explained(tmp_path: Path) -> None:
         with pytest.raises(LibraryError, match="is Qdrant running"):
             library.search("capex")
     assert len(built) == 1
+
+
+def test_the_library_is_built_once_by_first_calls_that_come_together(tmp_path: Path) -> None:
+    made = make_library(tmp_path)
+    builds: list[Library] = []
+
+    def build() -> Library:
+        builds.append(made)
+        time.sleep(0.2)  # loading the corpus takes a while
+        return made
+
+    library = built_once(build)
+    together = threading.Barrier(4)
+    got: list[Library] = []
+
+    def call() -> None:  # a tool or resource, in one of the SDK's worker threads
+        together.wait()
+        got.append(library())
+
+    threads = [threading.Thread(target=call) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(builds) == 1
+    assert got == [made] * 4
 
 
 def test_financials_read_one_company_and_metric(tmp_path: Path) -> None:
