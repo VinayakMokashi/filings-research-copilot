@@ -45,6 +45,11 @@ PAUSED_PAGE = "/app/static/paused.html"
 # What counts as input for that limit
 ACTIVITY = ("pointermove", "pointerdown", "keydown", "wheel", "scroll", "touchstart")
 
+# What the copilot covers: the doc agent searches the filings, the data agent the figures
+SUBTITLE = (
+    "Questions about 84 SEC filings from 32 public companies, and reported figures for 40, "
+    "answered with a source for every sentence."
+)
 # What a rating keeps (ADR-0035)
 RATING_NOTE = (
     "A rating keeps your question, this answer and how it was made, to improve the copilot. "
@@ -158,10 +163,7 @@ def ask_page() -> None:
     state.setdefault("turns", [])
     state.setdefault("thread", None)
     st.title("Filings Research Copilot")
-    st.caption(
-        "Questions about 40 public companies' SEC filings and reported figures, answered with "
-        "a source for every sentence."
-    )
+    st.caption(SUBTITLE)
     with st.sidebar:
         if st.button("New conversation", icon=":material/add_comment:", width="stretch"):
             state.turns, state.thread = [], None

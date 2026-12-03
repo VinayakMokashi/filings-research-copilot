@@ -59,6 +59,19 @@ def test_the_app_renders_and_says_when_the_api_is_down(monkeypatch: pytest.Monke
     assert any("Not ready" in warning.value for warning in app.sidebar.warning)
 
 
+def test_the_subtitle_counts_the_filings_apart_from_the_figures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(CopilotClient, "ready", lambda self: {"ready": True, "checks": {}})
+
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+
+    captions = [caption.value for caption in app.caption]
+    assert any("84 SEC filings from 32 public companies" in text for text in captions)
+    assert any("reported figures for 40" in text for text in captions)
+    assert not any("40 public companies' SEC filings" in text for text in captions)
+
+
 def test_a_question_shows_its_answer_figure_and_query(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(CopilotClient, "ask", fake_ask)
     monkeypatch.setattr(CopilotClient, "ready", lambda self: {"ready": True, "checks": {}})
