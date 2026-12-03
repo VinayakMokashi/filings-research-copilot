@@ -274,16 +274,25 @@ def _until(lines: Iterable[str], deadline: float) -> Iterator[str]:
 
 
 def _refusal(response: httpx.Response) -> dict[str, Any]:
-    """A refused question as an error event's data, with the API's reason."""
-    try:
-        detail = response.json().get("detail", "")
-    except ValueError:
-        detail = ""
+    """A refused question as an error event's data, with the API's reason. A 429 without
+    one came from in front of the API, such as Cloud Run turning a request away while the
+    service is full, so it says the copilot is busy, not that a quota is used up."""
+    detail = _detail(response)
     if response.status_code == 429:
-        reason = detail or "Today's quota of questions is used up."
+        reason = detail or "The copilot is busy; try again shortly."
         return {"error": reason, "retry_after": response.headers.get("retry-after")}
     if response.status_code == 422:
         return {"error": "The question couldn't be accepted: it may be empty or too long."}
     if response.status_code == 404:
         return {"error": detail or "That answer is no longer held; ask the question again."}
     return {"error": f"The copilot answered with HTTP {response.status_code}."}
+
+
+def _detail(response: httpx.Response) -> str:
+    """The API's reason for a refusal, its JSON's `detail` text; "" for any other body."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    detail = body.get("detail") if isinstance(body, dict) else None
+    return detail if isinstance(detail, str) else ""
