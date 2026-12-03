@@ -5,7 +5,8 @@
 # Keyless: GitHub's OIDC token becomes an hour of the deployer account's access through
 # workload identity federation, which accepts only this repository's main branch. A
 # deploy that fails or is cancelled once its rollout has begun puts each service's
-# traffic back on the revisions that served it before, in the same shares.
+# traffic back on the revisions that served it before, in the same shares. A commit
+# older than the one the live API runs is never rolled out.
 name: Deploy
 
 on:
@@ -42,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the whole history, to compare this commit with the live one
           persist-credentials: false
 
       - id: auth
@@ -52,6 +54,37 @@ jobs:
           token_format: access_token
 
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      # An ID token for the private API, to ask it which commit it runs.
+      - id: live_token
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ env.API_URL }}
+          id_token_include_email: true
+
+      # Before anything is built. A run's re-run keeps its commit, so re-running an old
+      # run's deploy would put older code live, and its smoke test would still pass. The
+      # live commit must be this one or an ancestor of it. When the API can't say which
+      # commit it runs (it's down, or the commit isn't in this history), the deploy goes
+      # ahead with a warning, so a fix can always be deployed.
+      - name: "Check: this commit holds the one the live API runs"
+        env:
+          ID_TOKEN: ${{ steps.live_token.outputs.id_token }}
+        run: |
+          live="$(curl -fsS --max-time 60 --retry 4 --retry-all-errors --retry-delay 5 \
+            -H "Authorization: Bearer $ID_TOKEN" "$API_URL/health" | jq -r '.commit // empty')" \
+            || live=""
+          if ! [[ "$live" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$live^{commit}" 2>/dev/null; then
+            echo "::warning::The live API's commit (${live:-unknown}) isn't in this history; deploying without the check."
+          elif git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
+            echo "The live API runs $live, which $GITHUB_SHA holds."
+          else
+            echo "::error::The live API runs $live, which $GITHUB_SHA doesn't hold: deploying it would put older code live. Deploy main's latest commit instead."
+            exit 1
+          fi
 
       # infra/data-bundle.json names the bundle and its SHA-256; a different file fails here.
       - name: Fetch the data bundle
