@@ -97,12 +97,21 @@ The issue lists each tested metric: the baseline, the night, the difference and 
 - **Reproduce it** on the laptop with the same commit (above), where the step's log is at hand.
 - **Run it again** with `gh run rerun <id>`: a re-run of a scheduled run is still that week's full run, dated to its Sunday (IST), and its line replaces the one an earlier attempt kept. The night's metrics are pushed only after the run ends.
 
+## When GitHub turns the schedules off
+
+GitHub turns off a public repository's scheduled workflows after 60 days without activity in it ([GitHub's docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)), and it doesn't say whether the weekly run's and the canary's own pushes to `eval-history` count. So `keepalive.yml` ("Keep the schedules on") enables each scheduled workflow again through the API on the 1st and the 15th of each month, which starts the 60 days again: this one, the canary and itself.
+
+- **What it enables:** the workflows that are on, and those GitHub turned off for inactivity. A workflow turned off by hand (`gh workflow disable`) stays off.
+- **Check:** `gh workflow list --all` shows each workflow's state; `disabled_inactivity` means GitHub turned it off.
+- **Turn them on again:** `gh workflow run keepalive.yml`, or `gh workflow enable` with the file's name.
+- **A new scheduled workflow** goes in the keepalive's `SCHEDULED` list; `tests/test_workflows.py` fails until it does.
+
 ## Change it
 
 - **The slice:** `uv run poe nightly-slice --size N`, then commit `eval/nightly/slice.json`. Comparisons with the last full run still hold, since every slice question is a dev question.
 - **The steps' shares:** `copilot.eval.nightly.steps`.
 - **The caps** were set by the owner (ADR-0034). Raising one needs the owner's yes; when a night costs more than its cap, shrink the slice instead.
-- **Stop it:** `gh workflow disable nightly.yml`; `gh workflow enable nightly.yml` starts it again.
+- **Stop it:** `gh workflow disable nightly.yml`; `gh workflow enable nightly.yml` starts it again. The keepalive leaves a workflow turned off by hand as it is.
 
 ## Costs
 
