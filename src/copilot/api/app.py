@@ -98,6 +98,7 @@ TOO_LONG = (
     "try again shortly."
 )
 GONE = "That answer is no longer held here; ask the question again."
+AGAIN = "Ask for the brief again instead."  # a brief is never written as a second answer
 DOC_NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -300,7 +301,7 @@ async def admit_brief(request: Request, body: AskRequest) -> AsyncIterator[Admis
     """As `admit`, for a brief: its stored reply is kept apart from answers, and a brief is
     never written again from an earlier answer."""
     if body.retry_of is not None:
-        raise HTTPException(status_code=422, detail="Ask for the brief again instead.")
+        raise HTTPException(status_code=422, detail=AGAIN)
     async with _admission(request, body, "brief") as admitted:
         yield admitted
 
@@ -319,8 +320,11 @@ async def _admission(request: Request, body: AskRequest, kind: Kind) -> AsyncIte
 
 
 def _admit(services: Services, request: Request, body: AskRequest, kind: Kind) -> Admission:
-    if body.retry_of is not None and services.exchanges.get(body.retry_of) is None:
+    first = services.exchanges.get(body.retry_of)
+    if body.retry_of is not None and first is None:
         raise HTTPException(status_code=404, detail=GONE)
+    if first is not None and first.get("route") == "brief":  # its crew would run again
+        raise HTTPException(status_code=422, detail=AGAIN)
     now = datetime.now(UTC)
     if services.cache is not None and cacheable(body):
         stored = services.cache.get(body.question, now, kind)
