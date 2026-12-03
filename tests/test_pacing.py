@@ -1,9 +1,13 @@
 """The paced client's retries: a reply the provider refused as invalid JSON is tried again in
-batch work, and once more, at once, in interactive use; other failures are tried once."""
+batch work, and once more, at once, in interactive use; other failures are tried once. And
+its pauses, which threads and tasks sharing a client wait for in turn."""
 
 from __future__ import annotations
 
 import asyncio
+import itertools
+import threading
+import time
 from datetime import date
 from typing import Any, cast
 
@@ -14,7 +18,7 @@ from litellm.types.utils import ModelResponse
 from pydantic import SecretStr
 
 from copilot.config import Settings
-from copilot.llm import FakeLLM, LLMError, LLMGateway, LLMResponse, user
+from copilot.llm import FakeLLM, LLMError, LLMGateway, LLMResponse, ModelRole, user
 from copilot.llm.fallback import CappedFallback, MemorySpend
 from copilot.llm.pacing import RETRY_PAUSE_S, PacedLLM
 
@@ -110,6 +114,107 @@ def test_interactive_use_does_not_retry_a_rate_limit(waits: list[float]) -> None
 
     assert client.calls == 1
     assert waits == []
+
+
+# --- Pauses, for one caller and for several sharing a client --------------------------------
+
+PAUSE_S = 0.2  # a call's 1,000 tokens under a limit of 300,000 a minute
+
+
+class _Clocked:
+    """Notes when each call starts; every call uses 1,000 tokens."""
+
+    def __init__(self) -> None:
+        self.starts: list[float] = []
+        self._lock = threading.Lock()
+
+    def complete(self, messages: Any, *, role: ModelRole = "fast", **_: Any) -> LLMResponse:
+        with self._lock:
+            self.starts.append(time.perf_counter())
+        return LLMResponse(
+            text="ok",
+            role=role,
+            model="groq/m",
+            latency_s=0.0,
+            prompt_tokens=900,
+            completion_tokens=100,
+        )
+
+    async def acomplete(self, messages: Any, **kwargs: Any) -> LLMResponse:
+        return self.complete(messages, **kwargs)
+
+
+def _gaps(starts: list[float]) -> list[float]:
+    return [later - earlier for earlier, later in itertools.pairwise(sorted(starts))]
+
+
+def test_a_lone_caller_waits_for_its_call_s_tokens_to_be_earned_back(
+    waits: list[float],
+) -> None:
+    paced = PacedLLM(_Clocked(), pause_s=3.0, tokens_per_minute=8_000)
+
+    paced.complete([user("q")])
+
+    assert waits == [7.5]  # 1,000 tokens at 8,000 a minute
+
+
+def test_threads_sharing_a_paced_client_wait_their_turn() -> None:
+    model = _Clocked()
+    paced = PacedLLM(model, pause_s=0.0, tokens_per_minute=300_000)
+    writers = [threading.Thread(target=paced.complete, args=([user("q")],)) for _ in range(4)]
+
+    for writer in writers:
+        writer.start()
+    for writer in writers:
+        writer.join()
+
+    gaps = _gaps(model.starts)
+    assert len(gaps) == 3
+    assert min(gaps) >= 0.75 * PAUSE_S
+
+
+def test_tasks_sharing_a_paced_client_wait_their_turn() -> None:
+    model = _Clocked()
+    paced = PacedLLM(model, pause_s=0.0, tokens_per_minute=300_000)
+
+    async def together() -> None:
+        await asyncio.gather(*(paced.acomplete([user("q")]) for _ in range(3)))
+
+    asyncio.run(together())
+
+    gaps = _gaps(model.starts)
+    assert len(gaps) == 2
+    assert min(gaps) >= 0.75 * PAUSE_S
+
+
+def test_a_client_that_does_not_pause_lets_calls_run_at_once() -> None:
+    # Interactive use: the brief crew's writers don't wait for each other.
+    meeting = threading.Barrier(4, timeout=5)
+
+    class _Meeting:
+        def complete(self, messages: Any, *, role: ModelRole = "fast", **_: Any) -> LLMResponse:
+            meeting.wait()  # returns once all four calls are in flight
+            return LLMResponse(text="ok", role=role, model="groq/m", latency_s=0.0)
+
+        async def acomplete(self, messages: Any, **kwargs: Any) -> LLMResponse:
+            return self.complete(messages, **kwargs)
+
+    paced = PacedLLM(_Meeting(), pause_s=0.0, attempts=1)
+    failures: list[BaseException] = []
+
+    def ask() -> None:
+        try:
+            paced.complete([user("q")])
+        except threading.BrokenBarrierError as exc:
+            failures.append(exc)
+
+    writers = [threading.Thread(target=ask) for _ in range(4)]
+    for writer in writers:
+        writer.start()
+    for writer in writers:
+        writer.join()
+
+    assert failures == []
 
 
 # --- On the API's stack: the paced client, the paid fallback, then the gateway -----------------
