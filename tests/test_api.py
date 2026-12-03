@@ -16,6 +16,7 @@ from copilot.answer.bandit import MemoryArmStats, OnlineChooser
 from copilot.api import app as api
 from copilot.api.bandit import MemoryBanditLog, OnlineBandit
 from copilot.api.cache import MemoryCache
+from copilot.api.exchanges import ExchangeLog
 from copilot.api.search import InterleavedSearch, MemorySearchLog
 from copilot.api.services import Asker, MemoryFeedback, MemoryPreferences, Services
 from copilot.ingest.pdf import Page, write_pages
@@ -653,6 +654,32 @@ def test_the_bandit_judges_every_canary_answer_an_arm_wrote(tmp_path: Path) -> N
     log = services.bandit.log
     assert isinstance(log, MemoryBanditLog)
     assert [record["canary"] for record in log.records.values()] == [False, True]
+
+
+class FailingCache(MemoryCache):
+    def put(self, question: str, response: dict[str, Any], now: Any, kind: Any = "answer") -> None:
+        raise RuntimeError("500 INTERNAL")
+
+
+class FailingLog(ExchangeLog):
+    def add(self, exchange: dict[str, Any]) -> None:
+        raise RuntimeError("no room")
+
+
+def test_an_answer_that_cant_be_stored_or_remembered_still_ends_its_stream(
+    tmp_path: Path,
+) -> None:
+    services = make_services(tmp_path, copilot=FakeCopilot(arm="fast"))
+    services.cache = FailingCache(timedelta(days=7))
+    services.bandit = bandit(FakeLLM([]))
+    with TestClient(api.create_app(services)) as client:
+        unstored = asked(client, {"question": QUESTION})
+        services.exchanges = FailingLog()
+        unremembered = asked(client, {"question": QUESTION})
+
+    assert [kind for kind, _ in unstored][-3:] == ["response", "event", "done"]
+    assert unstored[-2][1]["event"] == "reward"  # the reward still came
+    assert [kind for kind, _ in unremembered][-2:] == ["response", "done"]
 
 
 def test_a_rating_rewards_the_arm_that_wrote_the_answer_once(tmp_path: Path) -> None:
