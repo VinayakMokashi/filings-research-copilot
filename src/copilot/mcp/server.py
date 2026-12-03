@@ -20,6 +20,7 @@ serves it over HTTP at /mcp. Logs go to stderr, since stdio's stdout carries the
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 from collections.abc import Callable, Mapping, Sequence
 from functools import cache, partial
@@ -126,6 +127,15 @@ def to_answer(response: Mapping[str, Any]) -> CopilotAnswer:
     )
 
 
+def page_number(text: str) -> int:
+    """The page of a `filing://` URI. Only decimal digits are read: `str.isdigit` also
+    passes superscript digits, which `int` refuses."""
+    if text.isdecimal():
+        with contextlib.suppress(ValueError):  # more digits than `int` reads from text
+            return int(text)
+    raise ResourceError(f"The page should be a number, not {text!r}.")
+
+
 def create_server(library: Callable[[], Library], client: CopilotClient) -> MCPServer:
     """The server over `library`, built when first needed, and the API behind `client`."""
     companies = ", ".join(company.name for company in read_companies())
@@ -208,10 +218,9 @@ def create_server(library: Callable[[], Library], client: CopilotClient) -> MCPS
         mime_type="text/plain",
     )
     def filing_page(doc_name: str, page: str) -> str:
-        if not page.isdigit():
-            raise ResourceError(f"The page should be a number, not {page!r}.")
+        number = page_number(page)
         try:
-            found = library().page(doc_name, int(page))
+            found = library().page(doc_name, number)
         except LibraryError as exc:
             raise ResourceError(str(exc)) from exc
         section = f"\nSection: {found.section}" if found.section else ""
