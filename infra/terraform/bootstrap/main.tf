@@ -115,13 +115,15 @@ resource "google_artifact_registry_repository" "images" {
     enablement_config = "DISABLED"
   }
 
-  # Keep the three newest versions of each image; delete anything else after a week.
+  # Keep the three newest deploys of each image; delete anything else after a week. Each
+  # push writes three versions (the image, its provenance attestation and the index that
+  # lists both), so three deploys are nine versions.
   cleanup_policy_dry_run = false
   cleanup_policies {
     id     = "keep-recent"
     action = "KEEP"
     most_recent_versions {
-      keep_count = 3
+      keep_count = 9
     }
   }
   cleanup_policies {
