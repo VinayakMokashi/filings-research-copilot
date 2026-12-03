@@ -307,6 +307,27 @@ def test_a_section_a_failed_call_left_unwritten_is_named_apart(
     assert "Not covered" not in markdown
 
 
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_search_that_fails_costs_only_its_own_section(strict: bool) -> None:
+    timeout = TimeoutError("timed out: https://cluster.example.test:6333/collections/pages")
+    llm = planner_and_editor(PLAN, "Revenue was $10.0 billion [1].")
+    crew = brief.BriefCrew(
+        Specialist({"Acme risks 2022?": timeout}),  # type: ignore[dict-item]
+        Specialist({"Acme revenue 2022?": RESULTS}),
+        llm,
+        llm,
+        workers=2,
+        strict=strict,
+    )
+
+    result = crew.run("Write a brief on Acme's 2022.")
+
+    assert [s.answered for s in result.sections] == [True, False]
+    assert result.sections[1].error == "TimeoutError"
+    assert result.failed == ["Risks"]
+    assert result.summary == "Revenue was $10.0 billion [1]."
+
+
 def test_a_brief_whose_every_section_met_a_spent_quota_asks_to_try_later() -> None:
     limited = LLMError("429", rate_limited=True)
     llm = planner_and_editor(PLAN, "unused")
