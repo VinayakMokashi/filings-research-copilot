@@ -598,6 +598,23 @@ def test_a_second_answer_to_an_answer_no_longer_held_is_refused_first(tmp_path: 
     assert brief.status_code == 422
 
 
+def test_a_second_answer_to_a_brief_is_refused_before_any_run(tmp_path: Path) -> None:
+    services = make_services(tmp_path, copilot=FakeCopilot(reply={"route": "brief"}))
+    services.per_visitor = 2
+    with TestClient(api.create_app(services)) as client:
+        brief = sse(client.post("/v1/brief", json={"question": "Brief on 3M's 2022."}).text)
+        again = {"question": "Brief on 3M's 2022.", "retry_of": brief[0][1]["request_id"]}
+        refused = client.post("/v1/ask", json=again)
+        allowed = client.post("/v1/ask", json={"question": QUESTION})
+
+    copilot = services.copilot
+    assert isinstance(copilot, FakeCopilot)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == api.AGAIN
+    assert allowed.status_code == 200  # the refusal took none of the quota
+    assert copilot.routes == ["brief", None]  # the crew wrote the brief once
+
+
 def test_a_pick_between_two_answers_keeps_both(tmp_path: Path) -> None:
     services = make_services(tmp_path)
     with TestClient(api.create_app(services)) as client:
