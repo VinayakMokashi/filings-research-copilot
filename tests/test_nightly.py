@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections import Counter
 from pathlib import Path
@@ -326,6 +327,28 @@ def test_the_night_stops_waiting_once_its_waiting_is_spent(tmp_path: Path) -> No
     assert (routing["reruns"], routing["failed"]) == (0, True)
     assert routing["error"] == "a model call kept failing"
     assert "q7" not in json.dumps([answers, routing])
+
+
+def test_a_reruns_own_time_counts_as_waiting_too(tmp_path: Path) -> None:
+    ticks = itertools.count(0.0, 300.0)  # each reading of the clock, five minutes later
+    pauses: list[float] = []
+    night = [Step("answers", 0.5, script(tmp_path, "answers", QUOTA_STOP), ())]
+
+    (answers,) = run_steps(
+        night,
+        0.40,
+        tmp_path / "ledger.jsonl",
+        tmp_path / "logs",
+        tmp_path,
+        wait_s=1200,
+        pause_s=600,
+        sleep=pauses.append,
+        clock=lambda: next(ticks),
+    )
+
+    # a ten-minute pause and a five-minute re-run leave less than another pause's worth
+    assert (pauses, answers["reruns"], answers["failed"]) == ([600], 1, True)
+    assert answers["seconds"] == 1200.0  # the first run, the pause and the re-run
 
 
 def test_a_step_its_cap_stopped_never_runs_again(tmp_path: Path) -> None:

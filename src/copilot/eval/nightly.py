@@ -114,13 +114,16 @@ def run_steps(
     wait_s: float = 0.0,
     pause_s: float = PAUSE_S,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> list[dict[str, Any]]:
     """Run each step in its own process under its share of the cap, with its output in
     `logs/<step>.log`, and say how each ended: finished, stopped by its cap, or failed.
 
     A step a model stopped is run again after `pause_s` and carries on where it stopped,
     while the night has some of `wait_s` left: Groq's free tier gives a model's quota back
-    as the last day's calls age out (ADR-0034)."""
+    as the last day's calls age out (ADR-0034). Each pause and each re-run's own time count
+    against `wait_s`: a re-run the model stops again spends minutes starting up and backing
+    off first, and the night must end within its job's time."""
     logs.mkdir(parents=True, exist_ok=True)
     outcomes = []
     waiting_left = wait_s
@@ -132,9 +135,10 @@ def run_steps(
             "PYTHONIOENCODING": "utf-8",
         }
         log = logs / f"{step.name}.log"
-        began = time.perf_counter()
+        began = clock()
         reruns = 0
         while True:
+            attempt = clock()
             with log.open("a" if reruns else "w", encoding="utf-8") as output:
                 code = subprocess.run(
                     [sys.executable, step.script, *step.args],
@@ -144,6 +148,8 @@ def run_steps(
                     stderr=subprocess.STDOUT,
                     check=False,
                 ).returncode
+            if reruns:
+                waiting_left -= clock() - attempt
             spent = RunBudget(ledger, cap).spent()
             if code != RETRY_LATER or spent >= cap or waiting_left < pause_s:
                 break
@@ -159,7 +165,7 @@ def run_steps(
             "stopped_by_cap": stopped,
             "failed": code != 0 and not stopped,
             "reruns": reruns,
-            "seconds": round(time.perf_counter() - began, 1),
+            "seconds": round(clock() - began, 1),
         }
         if outcome["failed"]:
             outcome["error"] = failure(log, code)
