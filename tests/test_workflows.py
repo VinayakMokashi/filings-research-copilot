@@ -182,6 +182,20 @@ def test_a_deploy_rolls_back_when_it_fails_or_is_cancelled() -> None:
     assert 0 < rollback["timeout-minutes"] <= job["timeout-minutes"]
 
 
+def test_a_deploy_refuses_a_commit_older_than_the_live_one_before_building() -> None:
+    job = workflow("deploy.yml")["jobs"]["deploy"]
+    order = steps(job)
+    check = step(job, "Check: this commit holds the one the live API runs")
+    first_build = next(i for i, s in enumerate(order) if "build-push-action" in s.get("uses", ""))
+
+    assert order[0]["with"]["fetch-depth"] == 0  # the history the check needs
+    assert order.index(check) < first_build < order.index(step(job, "rollout"))
+    assert check["env"]["ID_TOKEN"] == "${{ steps.live_token.outputs.id_token }}"
+    assert '"$API_URL/health"' in check["run"]
+    assert 'git merge-base --is-ancestor "$live" "$GITHUB_SHA"' in check["run"]
+    assert "exit 1" in check["run"]
+
+
 def test_every_request_the_deploy_makes_has_a_time_limit() -> None:
     job = workflow("deploy.yml")["jobs"]["deploy"]
     runs = [s["run"] for s in steps(job) if "run" in s]
