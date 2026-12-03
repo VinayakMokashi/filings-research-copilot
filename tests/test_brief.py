@@ -226,6 +226,26 @@ def test_a_critic_reply_off_the_schema_leaves_sections_and_summary_unchecked() -
     assert (result.summary, result.summary_dropped) == (summary, [])
 
 
+def test_a_summary_with_lenticular_citations_is_checked_and_kept() -> None:
+    summary = "Revenue was $10.0 billion in 2022【1】. Litigation is a risk [3]."  # gpt-oss's form
+    llm = planner_and_editor(PLAN, summary)
+    check = checker([[True, True], [True, True], [True, True]])  # results, risks, summary
+    crew = brief.BriefCrew(
+        Specialist({"Acme risks 2022?": RISKS}),
+        Specialist({"Acme revenue 2022?": RESULTS}),
+        llm,
+        llm,
+        check,
+        workers=1,
+    )
+
+    result = crew.run("Write a brief on Acme's 2022.")
+
+    assert result.summary == "Revenue was $10.0 billion in 2022[1]. Litigation is a risk [3]."
+    assert result.summary_dropped == []
+    assert "(cites 1)" in check.calls[-1].messages[-1]["content"]
+
+
 def test_a_section_without_support_is_named_as_not_covered() -> None:
     unanswerable = Answer("Acme risks 2022?", False, "", "the risk factors", [], [])
     crew = brief.BriefCrew(
