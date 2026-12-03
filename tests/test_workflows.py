@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -509,3 +510,125 @@ def test_ci_runs_the_ui_script_in_the_ui_image_not_only_its_imports() -> None:
     assert 'AppTest.from_file("/app/src/copilot/ui/app.py"' in check
     assert "raise SystemExit(0 if app.title and not app.exception else 1)" in check
     assert (ROOT / "src" / "copilot" / "ui" / "app.py").is_file()
+
+
+# --- The weekly evaluation's nights -----------------------------------------------------
+
+
+def at(day: int, hour: int, minute: int = 0) -> datetime:
+    """A moment of December 2026 in IST (Sunday the 6th; 29 November a Sunday too)."""
+    return datetime(2026, 12, day, hour, minute, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+
+
+@pytest.mark.parametrize(
+    ("event", "asked", "now", "chosen", "night"),
+    [
+        # The schedule's own start: Saturday 20:30 UTC is Sunday 02:00 IST
+        ("schedule", "", datetime(2026, 12, 5, 20, 30, tzinfo=UTC), "full", "2026-12-06"),
+        # Run again on Monday, or on Saturday night: still that Sunday's full run
+        ("schedule", "", at(7, 10), "full", "2026-12-06"),
+        ("schedule", "", at(12, 23, 59), "full", "2026-12-06"),
+        ("schedule", "", at(6, 0, 1), "full", "2026-12-06"),
+        ("schedule", "", at(3, 9), "full", "2026-11-29"),
+        # By hand: auto by the weekday in IST, or the set asked for, dated that day
+        ("workflow_dispatch", "auto", at(6, 9), "full", "2026-12-06"),
+        ("workflow_dispatch", "", at(7, 9), "slice", "2026-12-07"),
+        ("workflow_dispatch", "full", at(9, 9), "full", "2026-12-09"),
+        ("workflow_dispatch", "slice", at(6, 9), "slice", "2026-12-06"),
+    ],
+)
+def test_a_night_is_planned_by_its_event_and_a_rerun_keeps_its_sunday(
+    event: str, asked: str, now: datetime, chosen: str, night: str
+) -> None:
+    planned = script("plan_night").plan(event, asked, "", now)
+
+    cap = {"full": "1.20", "slice": "0.40"}[chosen]
+    assert planned == {"set": chosen, "budget": cap, "trial": "false", "date": night}
+
+
+def test_a_trial_is_capped_by_its_set(capsys: pytest.CaptureFixture[str]) -> None:
+    module = script("plan_night")
+
+    trial = module.plan("workflow_dispatch", "slice", "0.10", at(7, 9))
+    assert (trial["budget"], trial["trial"]) == ("0.10", "true")
+    for budget in ("0.50", "0", "-1", "a dollar"):
+        with pytest.raises(ValueError, match=r"at most 0\.40"):
+            module.plan("workflow_dispatch", "slice", budget, at(7, 9))
+    with pytest.raises(ValueError, match="auto, slice or full"):
+        module.plan("workflow_dispatch", "weekly", "", at(7, 9))
+
+    assert module.main(["--event", "workflow_dispatch", "--set", "full", "--budget", "2"]) == 1
+    refused = capsys.readouterr()
+    assert refused.out == ""  # nothing reaches $GITHUB_OUTPUT
+    assert "at most 1.20" in refused.err
+    assert module.main(["--event", "schedule", "--set", "", "--budget", ""]) == 0
+    names = [line.split("=")[0] for line in capsys.readouterr().out.splitlines()]
+    assert names == ["set", "budget", "trial", "date"]
+
+
+NIGHTS = [
+    '{"date": "2026-11-22", "set": "full", "partial": false}',
+    '{"date": "2026-11-25", "set": "slice", "partial": false}',
+    '{"date": "2026-11-29", "set": "full", "partial": true}',
+    '{"date": "2026-11-29", "set": "slice", "partial": false}',
+]
+
+
+@pytest.mark.parametrize(
+    ("line", "trend", "expected"),
+    [
+        # A new night goes at the end
+        (
+            '{"date": "2026-12-06", "set": "full"}',
+            NIGHTS,
+            [*NIGHTS, '{"date": "2026-12-06", "set": "full"}'],
+        ),
+        # A night run again takes its earlier line's place; the other set's line stays
+        (
+            '{"date": "2026-11-29", "set": "full", "partial": false}',
+            NIGHTS,
+            [*NIGHTS[:2], '{"date": "2026-11-29", "set": "full", "partial": false}', NIGHTS[3]],
+        ),
+        # A night kept twice before is kept once; a line that isn't JSON stays as it was
+        (
+            '{"date": "2026-11-22", "set": "full", "partial": false, "n": 2}',
+            [NIGHTS[0], "not json", "", NIGHTS[0]],
+            ['{"date": "2026-11-22", "set": "full", "partial": false, "n": 2}', "not json"],
+        ),
+        ('{"date": "2026-12-06", "set": "full"}', [], ['{"date": "2026-12-06", "set": "full"}']),
+    ],
+)
+def test_a_night_run_again_takes_the_place_of_its_line(
+    line: str, trend: list[str], expected: list[str]
+) -> None:
+    assert script("keep_history").kept(line, trend, ["date", "set"]) == expected
+
+
+def test_the_trend_file_is_rewritten_with_the_nights_line(tmp_path: Path) -> None:
+    module = script("keep_history")
+    line, trend = tmp_path / "history.json", tmp_path / "history.jsonl"
+    trend.write_text("\n".join(NIGHTS) + "\n", encoding="utf-8")
+    line.write_text('{"date": "2026-11-29", "set": "full", "partial": false}\n', "utf-8")
+
+    assert module.main([str(line), str(trend), "--key", "date", "--key", "set"]) == 0
+    assert (
+        trend.read_bytes().decode()
+        == "\n".join(
+            [*NIGHTS[:2], '{"date": "2026-11-29", "set": "full", "partial": false}', NIGHTS[3]]
+        )
+        + "\n"
+    )
+    with pytest.raises(ValueError, match="at least one key"):
+        module.kept(NIGHTS[0], NIGHTS, [])
+
+
+def test_the_nightly_plans_and_keeps_its_night_with_the_scripts() -> None:
+    job = workflow("nightly.yml")["jobs"]["evaluate"]
+    planned, keep = step(job, "plan"), step(job, "Keep the night's metrics")
+
+    assert planned["env"]["EVENT"] == "${{ github.event_name }}"
+    assert "python3 scripts/plan_night.py --event" in planned["run"]
+    assert "TZ=Asia/Kolkata" not in planned["run"]
+    assert "scripts/keep_history.py" in keep["run"]
+    assert "--key date --key set" in keep["run"]
+    assert ">> history/nightly/history.jsonl" not in keep["run"]

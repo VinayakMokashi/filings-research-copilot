@@ -56,31 +56,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # A scheduled run is the week's full run, dated to that week's Sunday in IST, and so
+      # is a run of it again on a later day (`gh run rerun`); a run by hand chooses
+      # (scripts/plan_night.py, on the runner's own Python).
       - name: Choose the night's set and cap
         id: plan
         env:
+          EVENT: ${{ github.event_name }}
           ASKED: ${{ inputs.set }}
           TRIAL_BUDGET: ${{ inputs.budget }}
         run: |
-          set="${ASKED:-auto}" # a scheduled run has no inputs
-          if [ "$set" = auto ]; then
-            if [ "$(TZ=Asia/Kolkata date +%u)" = 7 ]; then set=full; else set=slice; fi
-          fi
-          if [ "$set" = full ]; then budget=1.20; else budget=0.40; fi
-          trial=false
-          if [ -n "$TRIAL_BUDGET" ]; then
-            awk -v b="$TRIAL_BUDGET" -v cap="$budget" 'BEGIN { exit !(b + 0 > 0 && b + 0 <= cap) }' \
-              || { echo "A trial's budget must be above 0 and at most $budget."; exit 1; }
-            budget="$TRIAL_BUDGET"
-            trial=true
-          fi
-          {
-            echo "set=$set"
-            echo "budget=$budget"
-            echo "trial=$trial"
-            echo "date=$(TZ=Asia/Kolkata date +%F)"
-            echo "bundle=$(jq -r .object infra/data-bundle.json)"
-          } >> "$GITHUB_OUTPUT"
+          python3 scripts/plan_night.py --event "$EVENT" --set "$ASKED" --budget "$TRIAL_BUDGET" \
+            >> "$GITHUB_OUTPUT"
+          echo "bundle=$(jq -r .object infra/data-bundle.json)" >> "$GITHUB_OUTPUT"
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -179,7 +167,9 @@ jobs:
           [ -f "$night/night.json" ] || { echo "No night.json was written."; exit 1; }
           mkdir -p history/nightly/runs
           cp "$night/night.json" "history/nightly/runs/$NIGHT-$SET.json"
-          cat "$night/history.json" >> history/nightly/history.jsonl
+          # A night run again takes the place of the line its earlier attempt kept.
+          python3 scripts/keep_history.py "$night/history.json" history/nightly/history.jsonl \
+            --key date --key set
           if [ "$SET" = full ] && [ "$(jq -r .partial "$night/night.json")" = false ]; then
             cp "$night/night.json" history/nightly/latest-full.json
           fi
