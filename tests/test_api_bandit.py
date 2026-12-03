@@ -101,6 +101,21 @@ def test_only_fresh_answers_the_bandit_chose_or_controlled_are_learned_from() ->
     assert rewards(online) == ({}, {})
 
 
+def test_a_second_answer_rewards_nothing_however_its_arm_was_drawn() -> None:
+    judge = FakeLLM([PASS])
+    online = bandit(judge)
+    second = exchange(request_id="r2", retry_of="r1")  # drawn as usual, as the hybrid's is
+
+    event = online.after_answer(second)
+    rated = online.thumbs(second, "up")
+
+    assert event == exchange_event(judged=False)
+    assert rated is False
+    assert judge.calls == []
+    assert rewards(online) == ({}, {})
+    assert records(online)["r2"]["retry_of"] == "r1"  # logged, for its cost
+
+
 def test_the_judge_samples_visitors_answers_but_every_canary_answer() -> None:
     judge = FakeLLM([PASS])
     online = bandit(judge, share=0.0)
