@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from copilot.eval.judge import Figure, distance, figures
+from copilot.eval.judge import Figure, distance, figures, strip_citations
 from copilot.facts.formula import Lookup, evaluate
 
 QUESTIONS = Path("eval/hybrid/questions.jsonl")
@@ -99,8 +99,10 @@ def expected_values(question: HybridQuestion, conn: sqlite3.Connection) -> list[
 
 
 def gives(text: str, accepted: Sequence[float], tolerance: float = TOLERANCE) -> bool:
-    """Whether a number in `text` is within `tolerance` of any accepted value, at any scale."""
-    candidates = figures(text)
+    """Whether a number in `text` is within `tolerance` of any accepted value, at any scale.
+    Its citations are left out first, as the answer judge leaves them out: "[9]" is no
+    figure."""
+    candidates = figures(strip_citations(text))
     return any(
         distance(Figure("", value, percent=False), candidate) <= tolerance
         for value in accepted

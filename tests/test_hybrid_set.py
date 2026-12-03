@@ -74,6 +74,12 @@ def test_a_figure_is_given_at_any_scale_within_one_percent() -> None:
     assert gives("Revenue changed by -$8 million.", [-8e6])
 
 
+def test_citation_markers_are_no_figures() -> None:
+    assert gives("Revenue was $8.92 billion [9].", [8.92e9])
+    assert not gives("Revenue rose, as the filing says [9].", [8.92e9])  # not 9 billion
+    assert not gives("Capital spending rose [1, 2].", [2e6])
+
+
 def test_a_figure_needs_a_formula_or_a_value_but_not_both() -> None:
     with pytest.raises(ValidationError):
         ExpectedFigure(name="neither")
