@@ -11,6 +11,9 @@ by id, to eval/results/faithfulness/<run>--<judge>/<split>/:
   that cites nothing counts as unsupported);
 - citation precision over all citations of the run, in the summary.
 
+A model that stops the run (a spent quota, an outage) ends it with exit 75 (RETRY_LATER):
+run it again later and it carries on where it stopped.
+
 Usage: uv run poe check-faithfulness --run doc-agent-v3-full
        uv run poe check-faithfulness --run copilot-v2 --split test --allow-test   (milestones)
 """
@@ -26,9 +29,16 @@ from typing import Any
 
 from copilot.config import get_settings
 from copilot.eval.faithfulness import PROMPT_VERSION, ROLE, check
-from copilot.eval.report import RESULTS_DIR, RunSummary, summarise, summarise_by, write_run
+from copilot.eval.report import (
+    RESULTS_DIR,
+    RETRY_LATER,
+    RunSummary,
+    summarise,
+    summarise_by,
+    write_run,
+)
 from copilot.eval.splits import HeldOutError, load_split
-from copilot.llm import LLMGateway, ModelRole
+from copilot.llm import LLMError, LLMGateway, ModelRole
 from copilot.llm.cache import CachedLLM
 from copilot.llm.gateway import role_models
 from copilot.llm.pacing import PacedLLM
@@ -85,7 +95,12 @@ def main(argv: list[str] | None = None) -> int:
             answer = answers[question.id]
             sources = {s["number"]: (s["label"], s["text"]) for s in answer["sources"]}
             calculations = [(c["id"], c["expression"], c["value"]) for c in answer["calculations"]]
-            result = check(llm, answer["text"], sources, calculations, role=role)
+            try:
+                result = check(llm, answer["text"], sources, calculations, role=role)
+            except LLMError as exc:
+                reason = "a model's quota is used up" if exc.rate_limited else str(exc)[:200]
+                print(f"Stopped at {question.id}: {reason}. Run again later.")
+                return RETRY_LATER
             item = {
                 "id": question.id,
                 "checks": [asdict(c) for c in result.checks],

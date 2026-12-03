@@ -10,6 +10,8 @@ answer of the split to eval/results/correctness/<run>--<judge>/<split>/:
   question. A refusal is never correct.
 
 The run's answers file may still be growing; the summary says how many questions it covers.
+A model that stops the run (a spent quota, an outage) ends it with exit 75 (RETRY_LATER):
+run it again later and it carries on where it stopped.
 
 The judge's name joins the model and the prompt version (qwen3.8-27b-p2), so verdicts
 from different prompts never mix.
@@ -30,9 +32,16 @@ from typing import Any
 
 from copilot.config import get_settings
 from copilot.eval.judge import PROMPT_VERSION, ROLE, judge
-from copilot.eval.report import RESULTS_DIR, RunSummary, summarise, summarise_by, write_run
+from copilot.eval.report import (
+    RESULTS_DIR,
+    RETRY_LATER,
+    RunSummary,
+    summarise,
+    summarise_by,
+    write_run,
+)
 from copilot.eval.splits import HeldOutError, load_split
-from copilot.llm import LLMGateway, ModelRole
+from copilot.llm import LLMError, LLMGateway, ModelRole
 from copilot.llm.cache import CachedLLM
 from copilot.llm.gateway import role_models
 from copilot.llm.pacing import PacedLLM
@@ -91,15 +100,20 @@ def main(argv: list[str] | None = None) -> int:
     with path.open("a", encoding="utf-8", newline="\n") as out:
         for number, question in enumerate(todo, start=1):
             answer = answers[question.id]
-            result = judge(
-                llm,
-                question.question,
-                question.answer,
-                answer["text"],
-                justification=question.justification,
-                answered=answer["answerable"],
-                role=role,
-            )
+            try:
+                result = judge(
+                    llm,
+                    question.question,
+                    question.answer,
+                    answer["text"],
+                    justification=question.justification,
+                    answered=answer["answerable"],
+                    role=role,
+                )
+            except LLMError as exc:
+                reason = "a model's quota is used up" if exc.rate_limited else str(exc)[:200]
+                print(f"Stopped at {question.id}: {reason}. Run again later.")
+                return RETRY_LATER
             item = {
                 "id": question.id,
                 "verdict": result.verdict,
