@@ -144,7 +144,7 @@ All four services are on Cloud Run, scale to zero, and bill CPU only while a req
 - **Secrets** live in Secret Manager. Terraform creates them empty, so no value ever enters its state; the owner adds the values, and each account may read only its own secrets.
 - **Deploys.** GitHub Actions authenticates through Workload Identity Federation, limited to this repository and `main`, and since 3 December 2026 each account to its own workflow file: only `deploy.yml`'s job may act as the deployer. The deployer account may push images, roll out revisions and act as the runtime accounts, and nothing else.
 - **Who applies what.** The owner applies Terraform by hand; CI checks formatting and validates every root.
-- **Images.** Each image is built in CI, scanned with Trivy and pushed to Artifact Registry, where cleanup rules keep the newest few.
+- **Images.** Each image is built in CI, scanned with Trivy and pushed to Artifact Registry, where cleanup rules keep the three newest deploys.
 
 ### Models
 
