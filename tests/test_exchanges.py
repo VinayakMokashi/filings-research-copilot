@@ -111,6 +111,15 @@ def test_an_answer_from_the_cache_keeps_what_its_response_says() -> None:
     assert exchange["canary"] is True
     assert (exchange["sources"], exchange["arm"], exchange["kind"]) == ([], None, None)
     assert exchange["text"] == RESPONSE["text"]
+    by_an_arm = exchange_record(
+        request_id="r5",
+        thread_id="t9",
+        response=cached | {"arm": "fast"},
+        details={},
+        events=[],
+        now=NOW,
+    )
+    assert by_an_arm["arm"] == "fast"
 
 
 def test_the_log_keeps_the_newest_exchanges_and_counts_a_claim_once() -> None:

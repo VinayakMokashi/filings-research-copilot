@@ -571,6 +571,18 @@ def test_a_second_answer_reads_the_first_ones_question_in_a_new_conversation(
     assert len(cache.entries) == 1  # nor stored there
 
 
+def test_a_second_answer_to_a_stored_answer_avoids_the_arm_that_wrote_it(tmp_path: Path) -> None:
+    services = with_cache(tmp_path, copilot=FakeCopilot(arm="fast"))
+    with TestClient(api.create_app(services)) as client:
+        asked(client, {"question": QUESTION})
+        stored = asked(client, {"question": QUESTION})[0][1]["request_id"]
+        asked(client, {"question": QUESTION, "retry_of": stored})
+
+    copilot = services.copilot
+    assert isinstance(copilot, FakeCopilot)
+    assert copilot.avoided == [None, "fast"]  # not the fixed arm, which didn't write it
+
+
 def test_a_second_answer_to_an_answer_no_longer_held_is_refused_first(tmp_path: Path) -> None:
     services = make_services(tmp_path)
     services.per_visitor = 1
