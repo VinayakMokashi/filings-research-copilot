@@ -708,7 +708,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
     <table class="t-risk">
       <thead><tr><th>Risk</th><th>How it's handled</th></tr></thead>
       <tbody>
-        <tr><td>Free-tier rate limits on Groq</td><td>LiteLLM falls back to other providers, and Cerebras serves the same open models; an answer cache and daily quotas cut repeat calls.</td></tr>
+        <tr><td>Free-tier rate limits on Groq</td><td>A call Groq refuses for its quota is answered on Cerebras, which serves the same open models, within a cap of $0.50 a day; an answer cache and daily quotas cut repeat calls.</td></tr>
         <tr><td>Answers vary between runs</td><td>Repeated eval runs, and confidence intervals on every metric.</td></tr>
         <tr><td>Models may have seen FinanceBench or well-known filings</td><td>A held-out split and synthetic questions on recent filings; memorisation is noted next to results.</td></tr>
         <tr><td>XBRL tags differ between companies</td><td>A tested mapping from each company's tags to canonical metrics.</td></tr>

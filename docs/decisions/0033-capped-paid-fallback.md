@@ -17,7 +17,7 @@ The owner chose to pay for answers when Groq refuses, within a cap: at most $0.5
 | Option | For | Against |
 |---|---|---|
 | Groq only | Free; the quotas bound spending by themselves | A visitor can be turned away on a busy minute even with the day's quota unspent |
-| LiteLLM's fallback chain (`FRC_LLM_FALLBACK_MODELS`) | Already in the gateway | No cap: it can't count spending across instances. It falls back on every failure, and it uses one chain for every role, while Cerebras serves no gpt-oss-20b |
+| LiteLLM's fallback chain (`FRC_LLM_FALLBACK_MODELS`) | Already in the gateway | No cap: it can't count spending across instances. It falls back on every failure, and it uses one chain for every role, while Cerebras serves no gpt-oss-20b. Set beside the capped fallback, it would answer a refused call first, uncounted, so since 3 December 2026 the gateways leave it out while the cap is above 0 |
 | A paid Groq tier | One provider | Spending is limited only by the provider's monthly limit, not per day |
 | **A wrapper that sends quota refusals to the same role on Cerebras while the day's spend is under a cap kept in Firestore** | Pays only for the answers the free tier refuses, with a hard daily ceiling shared by every instance | Spending outside Google's budget; an answer may mix providers |
 
@@ -38,7 +38,7 @@ The owner chose to pay for answers when Groq refuses, within a cap: at most $0.5
   - If the spend can't be read, nothing is spent.
 - **When the paid call fails too,** the caller sees Groq's refusal, so the visitor gets the usual apology.
 - **No waiting.** With the fallback on, LiteLLM doesn't retry rate limits (`RateLimitErrorRetries=0`): a refused call reaches the fallback at once. Measured, again with a refused call: 1 attempt and no delay.
-- **Only the API.** Batch runs never fall back, and the fallback sits outside the disk cache. So evaluations stay within one provider, and a Cerebras reply is never replayed as Groq's.
+- **Only the API.** Batch runs never fall back, and the fallback sits outside the disk cache. So evaluations stay within one provider, and a Cerebras reply is never replayed as Groq's. (Since 3 December 2026 the disk cache also refuses to keep any reply a fallback model served, LiteLLM's chain included, and the gateways leave that chain out while the cap is above 0, so every paid reply comes through the capped fallback to be counted.)
 - **Readiness.** With the cap above 0, `/ready` also requires the Cerebras key.
 
 ## Consequences
