@@ -283,16 +283,16 @@ def show(number: int, turn: dict[str, Any]) -> None:
         show_sources(response)
         show_steps(turn["events"])
         rating = st.feedback("thumbs", key=f"feedback-{number}")
-        if rating is not None and not turn.get("rated"):
+        verdict = None if rating is None else "up" if rating == 1 else "down"
+        if verdict is not None and verdict != turn.get("rating"):  # a first rating, or a change
             meta = turn.get("meta", {})
-            turn["rating"] = "up" if rating == 1 else "down"
+            turn["rating"] = verdict
             kept = client().feedback(
                 str(meta.get("thread_id", "")),
                 int(response.get("turn", number)),
-                turn["rating"],
+                verdict,
                 meta.get("request_id"),
             )
-            turn["rated"] = True
             st.toast("Thanks: your feedback is kept." if kept else "The feedback couldn't be kept.")
         st.caption(RATING_NOTE)
         second = turn.get("second")
