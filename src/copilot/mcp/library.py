@@ -235,6 +235,12 @@ class Library:
         to_year: int | None = None,
     ) -> Financials:
         """`company`'s annual values of `metric`, between the fiscal years given."""
+        if from_year is not None and to_year is not None and from_year > to_year:
+            # Read as given, no year falls between them, which would look like no data
+            raise LibraryError(
+                f"from_year ({from_year}) is after to_year ({to_year}); give the earlier "
+                "year first."
+            )
         names = self.matcher.find(company)
         if not names:
             raise LibraryError(

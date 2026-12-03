@@ -233,6 +233,25 @@ def test_financials_explain_bad_requests(tmp_path: Path) -> None:
         missing.financials("3M", "revenue")
 
 
+def test_financials_refuse_years_the_wrong_way_round(tmp_path: Path) -> None:
+    library = make_library(tmp_path)
+    server = create_server(lambda: library, api(stream))
+
+    async def scenario() -> Any:
+        async with Client(server) as client:
+            return await client.call_tool(
+                "query_financials",
+                {"company": "3M", "metric": "revenue", "from_year": 2018, "to_year": 2017},
+            )
+
+    with pytest.raises(LibraryError, match="give the earlier year first"):
+        library.financials("3M", "capital_expenditure", 2018, 2017)
+    swapped = asyncio.run(scenario())
+    assert swapped.is_error  # an error, not an empty list read as no data
+    assert "from_year (2018) is after to_year (2017)" in swapped.content[0].text
+    assert len(library.financials("3M", "capital_expenditure", 2018, 2018).figures) == 1
+
+
 def test_find_metric_by_name_or_label() -> None:
     assert find_metric("Net PP&E").name == "property_plant_equipment_net"
     assert find_metric("selling, general and administrative").name == (
