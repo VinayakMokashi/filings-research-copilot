@@ -6,7 +6,8 @@ the model remembered, cited to a page that doesn't contain it, is correct and un
 a faithful answer can still be wrong when the cited page is the wrong one.
 
 - The answer is split into sentences, each with the sources it cites. Citations after a
-  sentence's full stop ("... points. [2] The ...") belong to that sentence.
+  sentence's full stop ("... points. [2] The ...") belong to that sentence, and a line
+  break ends a sentence too.
 - One judge call per answer checks every cited sentence against its cited pages only,
   with the calculator's expressions, so a computed figure counts as supported when its
   inputs are on the cited pages. The judge also names which cited sources contribute,
@@ -50,11 +51,18 @@ For each sentence, also list which of its cited sources contribute to it.
 Return only a JSON object: {"sentences": [{"n": 1, "supported": true or false, \
 "supporting": [source numbers]}, ...]}, one entry per sentence, in order."""
 
-# A sentence ends at ".", "!" or "?" plus any citations after it, before whitespace and a
-# capital letter (or the end). Decimal points are followed by digits, so they never match.
-_END = re.compile(
-    r"[.!?](?:\s*\[\d+(?:\s*,\s*\d+)*\])*(?=\s+[A-Z(\"'\N{LEFT DOUBLE QUOTATION MARK}]|\s*$)"
+# A sentence ends at ".", "!" or "?" plus any citations after it, before whitespace and more
+# text (or the end), whatever that text starts with: "3M", "$1.6 billion", "eBay". Decimal
+# points are followed by digits, so they never match. A line break ends a sentence too.
+_END = re.compile(r"[.!?](?:\s*\[\d+(?:\s*,\s*\d+)*\])*(?=\s+\S|\s*$)|\n")
+# After these a full stop ends a sentence only before a capital letter, "(" or a quote:
+# "No. 5", "Dec. 31", "Fig. 3" and "rent, etc. and taxes" go on.
+_SHORT_FORM = re.compile(
+    r"\b(?:No|Nos|Fig|Figs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|etc|incl|excl)$"
 )
+_NEW_SENTENCE = re.compile(r"\s+[A-Z(\"'\N{LEFT DOUBLE QUOTATION MARK}]")
+# A list's number at the start of a line ("1.") is no sentence of its own.
+_LIST_NUMBER = re.compile(r"\s*\d+")
 # A full stop after these is an abbreviation, not the end of a sentence: an initial ("U.S.",
 # "J. P. Morgan"), but not the letter of a form or a share class ("10-K.", "Class A."), and
 # a company's suffix, "vs." and the like. A bare "No." ends a sentence, as "Yes." does.
@@ -130,8 +138,12 @@ def sentences(text: str, valid: Sequence[int] | None = None) -> list[Sentence]:
     pieces: list[str] = []
     start = 0
     for match in _END.finditer(text):
-        if _ABBREVIATION.search(text[start : match.start()]):
-            continue
+        if match.group() != "\n":
+            before = text[start : match.start()]
+            if _ABBREVIATION.search(before) or _LIST_NUMBER.fullmatch(before):
+                continue
+            if _SHORT_FORM.search(before) and not _NEW_SENTENCE.match(text, match.end()):
+                continue
         pieces.append(text[start : match.end()])
         start = match.end()
     pieces.append(text[start:])

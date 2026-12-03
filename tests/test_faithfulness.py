@@ -51,6 +51,28 @@ def test_a_bare_no_stands_alone_like_a_bare_yes() -> None:
     assert not check(FakeLLM([accepts]), "No. Revenue rose 5% [1].", SOURCES).faithful
 
 
+def test_an_uncited_sentence_is_never_folded_into_a_cited_one() -> None:
+    def pieces(text: str) -> list[str]:
+        return [s.text for s in sentences(text)]
+
+    cited = "Net income was $1.2 billion [1]."
+    for uncited in ("3M also cut 2,500 jobs.", "$1.6 billion went to buybacks.", "eBay grew."):
+        assert pieces(f"{cited} {uncited}") == [cited, uncited]
+    assert pieces("- Revenue rose 5% [1]\n- Margins will double\n- Net income fell [1]") == [
+        "- Revenue rose 5% [1]",
+        "- Margins will double",
+        "- Net income fell [1]",
+    ]
+    assert pieces("1. Revenue rose [1].\n2. Margins fell [5].") == [
+        "1. Revenue rose [1].",
+        "2. Margins fell [5].",
+    ]
+    # before a number or a lower-case word, a full stop may end an abbreviation
+    assert len(pieces("On Dec. 31, No. 5 of Fig. 3 and rent, etc. and taxes rose [1].")) == 1
+    accepts = json.dumps({"sentences": [{"n": 1, "supported": True}]})
+    assert not check(FakeLLM([accepts]), f"{cited} 3M also cut 2,500 jobs.", SOURCES).faithful
+
+
 def test_the_judge_sees_only_the_cited_sources_and_the_calculations() -> None:
     checked = sentences("It was 19.06% of PP&E [1][5].")
 
