@@ -6,11 +6,11 @@ for, the judge on a sample of them, and rewards from the judge and from ratings.
   down, so its question is harder than the arm's usual one, whichever way its arm was
   drawn; an answer from the cache wasn't written for its request. Both are logged, and
   reward nothing.
-- **The judge** is the nightly evaluation's faithfulness check (prompt 1) on the paid
+- **The judge** is the nightly evaluation's faithfulness check (prompt 2) on the paid
   `fast` model, with reasoning off (ADR-0024). It scores `judge_share` of the visitors'
   answers, chosen at random, and every canary answer, while the day's spend is under the
-  cap. Its reward is 1 when every cited sentence is supported and 0 otherwise, a refusal
-  included, since it cites nothing. A reply it can't read rewards nothing.
+  cap. Its reward is 1 when every sentence is cited and supported and 0 otherwise, a
+  refusal included, since it cites nothing. A reply it can't read rewards nothing.
 - **A rating** is a reward of 1 for a thumbs up and 0 for a thumbs down.
 
 A reward is the answer's quality alone: the cap bounds the money, and each answer's cost is
