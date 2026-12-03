@@ -40,6 +40,7 @@ MATCHER = CompanyMatcher(
         "Coca-Cola": "KO",
     },
 )
+WITH_3M = CompanyMatcher(["Acme Corp", "3M"], {"3M": "MMM"})
 
 
 @pytest.mark.parametrize(
@@ -63,6 +64,27 @@ def test_companies_are_found_by_name_alias_and_ticker(
     question: str, companies: tuple[str, ...]
 ) -> None:
     assert understand(question, MATCHER).companies == companies
+
+
+@pytest.mark.parametrize(
+    ("question", "companies"),
+    [
+        ("Did Acme's revenue grow by more than $3M in FY2023?", ("Acme Corp",)),
+        ("Was Acme's fine nearer $1.3M, US$ 3M or \N{EURO SIGN}3m?", ("Acme Corp",)),
+        ("Did Acme's sales grow faster than 3M's in FY2023?", ("Acme Corp", "3M")),
+        ("what was 3m's capex in fiscal 2023?", ("3M",)),
+    ],
+)
+def test_an_amount_isnt_the_company_whose_name_starts_with_a_digit(
+    question: str, companies: tuple[str, ...]
+) -> None:
+    assert understand(question, WITH_3M).companies == companies
+
+
+def test_mask_leaves_an_amount_that_looks_like_a_company() -> None:
+    assert WITH_3M.mask("Did Acme beat 3M by more than $3M?", "Firm") == (
+        "Did Firm beat Firm by more than $3M?"
+    )
 
 
 @pytest.mark.parametrize(
