@@ -8,7 +8,9 @@
   the steps with their times, and thumbs up or down, kept through `POST /v1/feedback`.
   The page says what a rating keeps. After a thumbs down on an answer from the filings,
   "Try another answer" asks for a second answer by another model setting, and the
-  reader's pick between the two is kept through `POST /v1/preference` (step 9.2).
+  reader's pick between the two is kept through `POST /v1/preference` (step 9.2). An
+  answer streams into the session, not into one run of the page, so a click or a page
+  switch while it comes doesn't lose it, and the page's inputs wait until it has come.
 - **Search:** passages from the filings for a reader's words, with no model involved: the
   list interleaves two ways of searching, and the passages a reader opens show which serves
   readers better (step 9.4, `POST /v1/search`).
@@ -26,13 +28,20 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import streamlit as st
 
-from copilot.api.client import STEPS, CopilotClient, PageUnavailableError, visitor_from_forwarded
+from copilot.api.client import (
+    STEPS,
+    CopilotClient,
+    Event,
+    PageUnavailableError,
+    visitor_from_forwarded,
+)
 from copilot.config import Settings
 from copilot.eval.stats import exact_interval
 
@@ -176,20 +185,35 @@ def ask_page() -> None:
     state = st.session_state
     state.setdefault("turns", [])
     state.setdefault("thread", None)
+    if "answering" not in state:
+        take_next()
+    busy = "answering" in state  # an answer is on its way: the inputs wait for it
     st.title("Filings Research Copilot")
     st.caption(SUBTITLE)
     with st.sidebar:
-        if st.button("New conversation", icon=":material/add_comment:", width="stretch"):
-            state.turns, state.thread = [], None
+        st.button(
+            "New conversation",
+            icon=":material/add_comment:",
+            width="stretch",
+            on_click=new_conversation,
+            disabled=busy,
+        )
         st.toggle(
             "Write a brief",
             key="brief_mode",
             help="Plan a brief in sections, write each from the filings and check it.",
+            disabled=busy,
         )
         st.subheader("Try a question")
         for example in EXAMPLES:
-            if st.button(example, key=f"example-{example}", width="stretch"):
-                state.pending = example
+            st.button(
+                example,
+                key=f"example-{example}",
+                width="stretch",
+                on_click=ask,
+                args=(example,),
+                disabled=busy,
+            )
         readiness = client().ready()
         if readiness.get("ready"):
             st.success("The copilot is ready.", icon=":material/check_circle:")
@@ -197,63 +221,125 @@ def ask_page() -> None:
             failing = [name for name, ok in readiness.get("checks", {}).items() if not ok]
             st.warning("Not ready: " + (", ".join(failing) or "the API can't be reached"))
     for number, turn in enumerate(state.turns, start=1):
-        show(number, turn)
-    retry = state.pop("pending_retry", None)
-    if retry is not None and 0 < retry <= len(state.turns):
-        state.turns[retry - 1]["second"] = run_second(state.turns[retry - 1])
-        st.rerun()
+        show(number, turn, busy)
     brief = bool(state.get("brief_mode"))
-    prompt = "Ask for a brief on a company" if brief else "Ask about a company's filings"
-    question = st.chat_input(prompt) or state.pop("pending", None)
-    if question:
-        state.turns.append(run(question, brief=brief))
-        st.rerun()
+    st.chat_input(
+        "Ask for a brief on a company" if brief else "Ask about a company's filings",
+        key="typed",
+        on_submit=ask_typed,
+        disabled=busy,
+    )
+    if busy:
+        finish()
 
 
-def run(question: str, *, brief: bool = False) -> dict[str, Any]:
-    """Ask the API, showing each step as it starts; the turn as the page keeps it."""
+# The inputs' callbacks run before the page does, so the run that reads an answer knows of
+# it from the start and shows every input disabled.
+
+
+def ask(question: str) -> None:
+    """Ask `question`: an example's button."""
+    st.session_state.pending = question
+
+
+def ask_typed() -> None:
+    """Ask the question typed in the chat box."""
+    ask(st.session_state.typed)
+
+
+def ask_again(number: int) -> None:
+    """Ask for a second answer to turn `number`: "Try another answer"."""
+    st.session_state.pending_retry = number
+
+
+def new_conversation() -> None:
+    """Start a new conversation: "New conversation"."""
     state = st.session_state
-    with st.chat_message("user"):
-        st.markdown(plain(question))
-    turn = stream(question, "Working on it...", thread=state.thread, brief=brief)
-    state.thread = turn.get("meta", {}).get("thread_id", state.thread)
-    return turn
+    if "answering" not in state:  # an answer on its way is kept first
+        state.turns, state.thread = [], None
 
 
-def run_second(turn: dict[str, Any]) -> dict[str, Any]:
-    """A second answer to a turn's question, by another model setting (step 9.2)."""
-    first = turn.get("meta", {}).get("request_id")
-    return stream(turn["question"], "Writing another answer...", retry_of=first)
+def take_next() -> None:
+    """Start what the reader asked for, a second answer before a new question; `finish`
+    reads its events."""
+    state = st.session_state
+    number = state.pop("pending_retry", None)
+    if number is not None and 0 < number <= len(state.turns):
+        first = state.turns[number - 1]
+        retry_of = first.get("meta", {}).get("request_id")
+        events = client().ask(first["question"], retry_of=retry_of)
+        state.answering = on_its_way(first["question"], events, "Writing another answer...", first)
+        return
+    question = state.pop("pending", None)
+    if question:
+        events = client().ask(question, state.thread, brief=bool(state.get("brief_mode")))
+        state.answering = on_its_way(question, events, "Working on it...")
 
 
-def stream(
-    question: str,
-    label: str,
-    *,
-    thread: str | None = None,
-    brief: bool = False,
-    retry_of: str | None = None,
+def on_its_way(
+    question: str, events: Iterator[Event], label: str, first: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """One answer's events from the API, each step shown as it starts."""
+    """An answer on its way: the turn its events fill, the events still to come, the status
+    before its first step, and for a second answer (step 9.2), the turn it answers again."""
     turn: dict[str, Any] = {"question": question, "events": [], "response": None, "error": None}
-    with st.chat_message("assistant"), st.status(label) as status:
-        for event in client().ask(question, thread, brief=brief, retry_of=retry_of):
-            turn["events"].append({"kind": event.kind, **event.data})
-            if event.kind == "meta":
-                turn["meta"] = event.data
-            elif event.kind == "start":
-                status.update(label=STEPS.get(event.data.get("node", ""), "Working") + "...")
-            elif event.kind == "response":
-                turn["response"] = event.data
-                status.update(label="Finishing...")
-            elif event.kind == "error":
-                turn["error"] = event.data.get("error", "The copilot failed.")
+    return {"turn": turn, "events": events, "label": label, "first": first}
+
+
+def finish() -> None:
+    """Read the answer on its way into its turn, keep the turn, and run the page again.
+
+    The events are kept in the session, not in this run: a click or a page switch that cuts
+    the run short (Streamlit stops it at its next element) leaves them where they were, and
+    the next run of this page reads on from there."""
+    state = st.session_state
+    answering = state.answering
+    turn, first = answering["turn"], answering["first"]
+    if first is None:
+        with st.chat_message("user"):
+            st.markdown(plain(turn["question"]))
+    fill(turn, answering["events"], answering["label"])
+    if first is not None:
+        first["second"] = turn
+    else:
+        if not answering.get("kept"):
+            state.turns.append(turn)
+            answering["kept"] = True  # straight after: no rerun can come between the two
+        state.thread = turn.get("meta", {}).get("thread_id", state.thread)
+    del state.answering
+    st.rerun()
+
+
+def fill(turn: dict[str, Any], events: Iterator[Event], label: str) -> None:
+    """Fill a turn from the API's events, each step shown as it starts."""
+    with st.chat_message("assistant"), st.status(progress(turn, label)) as status:
+        for event in events:
+            keep(turn, event)  # before the status: a rerun stops the run at an element
+            if event.kind in ("start", "response"):
+                status.update(label=progress(turn, label))
         done = turn["response"] is not None
         status.update(label="Done" if done else "Stopped", state="complete" if done else "error")
-    return turn
 
 
-def show(number: int, turn: dict[str, Any]) -> None:
+def keep(turn: dict[str, Any], event: Event) -> None:
+    """One event of an answer, kept in its turn."""
+    turn["events"].append({"kind": event.kind, **event.data})
+    if event.kind == "meta":
+        turn["meta"] = event.data
+    elif event.kind == "response":
+        turn["response"] = event.data
+    elif event.kind == "error":
+        turn["error"] = event.data.get("error", "The copilot failed.")
+
+
+def progress(turn: dict[str, Any], label: str) -> str:
+    """What an answer on its way is doing: its latest step, or `label` before the first."""
+    if turn["response"] is not None:
+        return "Finishing..."
+    starts = [event for event in turn["events"] if event["kind"] == "start"]
+    return STEPS.get(starts[-1].get("node", ""), "Working") + "..." if starts else label
+
+
+def show(number: int, turn: dict[str, Any], busy: bool = False) -> None:
     """One exchange: the question, the answer and everything behind it."""
     with st.chat_message("user"):
         st.markdown(plain(turn["question"]))
@@ -280,9 +366,9 @@ def show(number: int, turn: dict[str, Any]) -> None:
         table = response.get("table")
         if table:
             show_table(table, response.get("chart"))
-        show_sources(response)
+        show_sources(response, busy)
         show_steps(turn["events"])
-        rating = st.feedback("thumbs", key=f"feedback-{number}")
+        rating = st.feedback("thumbs", key=f"feedback-{number}", disabled=busy)
         verdict = None if rating is None else "up" if rating == 1 else "down"
         if verdict is not None and verdict != turn.get("rating"):  # a first rating, or a change
             meta = turn.get("meta", {})
@@ -297,23 +383,27 @@ def show(number: int, turn: dict[str, Any]) -> None:
         st.caption(RATING_NOTE)
         second = turn.get("second")
         if second is not None:
-            show_second(number, turn, second)
+            show_second(number, turn, second, busy)
         elif turn.get("rating") == "down" and response.get("route") in RETRYABLE:
-            offer_second(number)
+            offer_second(number, busy)
 
 
-def offer_second(number: int) -> None:
-    """After a thumbs down, a button that asks for a second answer on the next run."""
-    if st.button(
+def offer_second(number: int, busy: bool = False) -> None:
+    """After a thumbs down, a button that asks for a second answer."""
+    st.button(
         "Try another answer",
         key=f"retry-{number}",
         icon=":material/autorenew:",
         help="Another model setting answers the same question; then pick the better.",
-    ):
-        st.session_state.pending_retry = number
+        on_click=ask_again,
+        args=(number,),
+        disabled=busy,
+    )
 
 
-def show_second(number: int, turn: dict[str, Any], second: dict[str, Any]) -> None:
+def show_second(
+    number: int, turn: dict[str, Any], second: dict[str, Any], busy: bool = False
+) -> None:
     """A second answer to the turn's question, and the reader's pick between the two."""
     st.markdown("**Another answer**")
     response = second["response"]
@@ -321,12 +411,17 @@ def show_second(number: int, turn: dict[str, Any], second: dict[str, Any]) -> No
         st.error(second["error"] or "No second answer came back.")
         return
     st.markdown(plain(response.get("text") or "") or "_No answer._")
-    show_sources(response)
+    show_sources(response, busy)
     if second.get("picked"):
         st.caption("Your pick is kept.")
         return
     pick = st.radio(
-        "Which answer is better?", list(PICKS), index=None, horizontal=True, key=f"pick-{number}"
+        "Which answer is better?",
+        list(PICKS),
+        index=None,
+        horizontal=True,
+        key=f"pick-{number}",
+        disabled=busy,
     )
     if pick is not None:
         kept = client().preference(
@@ -406,7 +501,7 @@ def show_table(table: dict[str, Any], chart: dict[str, Any] | None) -> None:
             st.caption("The first 50 rows.")
 
 
-def show_sources(response: dict[str, Any]) -> None:
+def show_sources(response: dict[str, Any], busy: bool = False) -> None:
     citations = sorted(response.get("citations") or [], key=lambda c: int(c.get("number", 0)))
     if not citations:
         return
@@ -417,7 +512,7 @@ def show_sources(response: dict[str, Any]) -> None:
                 st.markdown(plain(label))
                 if response.get("sql"):
                     st.code(response["sql"], language="sql")
-            elif st.toggle(label, key=f"source-{id(response)}-{citation['number']}"):
+            elif st.toggle(label, key=f"source-{id(response)}-{citation['number']}", disabled=busy):
                 st.text(page_text(citation["doc_name"], int(citation["page"])))
 
 
