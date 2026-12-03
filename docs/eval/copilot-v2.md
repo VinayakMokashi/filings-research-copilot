@@ -73,7 +73,7 @@ Router r2 moved 10 questions: 8 off the data route (5 to the doc agent, 3 to the
 
 ### The validator
 
-The validator checked 57 answers from the doc and hybrid paths: 29 passed first, 19 were revised once and 9 twice, and 51 ended faithful by its check; 6 were trimmed to their verified sentences, and none ended as a refusal. Against the drafts, it changed 4 verdicts: 2 right answers became wrong and 2 wrong ones became refusals (version 1: 6 right answers lost, 2 wrong ones refused). The difference from the drafts, −0.02, is within chance (p = 0.50); version 1's validator cost −0.06 (p = 0.03).
+The validator checked 57 answers from the doc and hybrid paths: 29 passed first, 19 were revised once and 8 twice, and 1 kept its answer because the reviser's first rewrite was a refusal, which is set aside; 51 ended faithful by its check; 6 were trimmed to their verified sentences, and none ended as a refusal. Against the drafts, it changed 4 verdicts: 2 right answers became wrong and 2 wrong ones became refusals (version 1: 6 right answers lost, 2 wrong ones refused). The difference from the drafts, −0.02, is within chance (p = 0.50); version 1's validator cost −0.06 (p = 0.03).
 
 18 final answers keep a labelled assessment, written in a revision; 9 of them are correct. The faithfulness check grades an assessment like any other sentence, against the pages it cites, and 3 of the 18 answers fail it on that sentence.
 

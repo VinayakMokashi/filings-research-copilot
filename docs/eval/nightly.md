@@ -33,7 +33,7 @@ The night ran to the end without touching a step's cap: $0.3781 of $0.40.
 | SQL set (28) | $0.0693 | $0.3781 | 4.7 |
 
 - **By model:** $0.2059 on Cerebras's gpt-oss-120b and $0.1629 on its Qwen, so $0.369 billed by Cerebras. Groq's small role came to $0.0094 at list price, which its free tier doesn't charge.
-- **An answer cost** $0.0048 on average: $0.0041 on the data route, $0.0044 on the doc route and $0.0073 on the hybrid route. The time is paced for the free tier's limits, so it measures throughput, not a visitor's wait: 35 s at the median and 91 s at the 95th percentile.
+- **An answer cost** $0.0048 on average: $0.0041 on the data route, $0.0044 on the doc route and $0.0073 on the hybrid route. The time is paced for the free tier's limits, so it measures throughput, not a visitor's wait: 35 s at the median and 88 s at the 95th percentile.
 
 | Metric | Night | 95% interval | Questions |
 |---|---|---|---|
