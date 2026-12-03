@@ -48,6 +48,8 @@ The provider accepts a token only if all three of these hold:
 
 **IDs rather than names.** A repository or account can be renamed. If one is deleted, someone else can take its name, but never its ID.
 
+**One workflow per account.** The provider also maps the token's `job_workflow_ref`, the workflow file that defines the job, and each account accepts only its own file's jobs on `main`: `deploy.yml` for `github-deployer`, `nightly.yml` for `github-eval`, `canary.yml` for `github-canary`. Until 3 December 2026 any workflow on `main` could act as any of them, so a compromised dependency running in the canary could have deployed. The binding names the repository as `owner/name`, so after a rename set the bootstrap's `github_repository` and apply it.
+
 **What the deployer account may do,** and nothing else:
 
 - push images to one registry;
@@ -78,7 +80,8 @@ The repository holds no Google Cloud credential, which the full-history secret s
 ## Pitfalls we hit
 
 - **The token has to be asked for.** A job without `permissions: id-token: write` gets no OIDC token, and the auth step fails with a message about the missing request token.
-- **The condition and the binding must agree.** The service account binding names a `principalSet` by the mapped attribute (`attribute.repository_id/<id>`). The attribute has to be in the mapping, or no token ever matches.
+- **The condition and the binding must agree.** Each service account binding names a `principalSet` by a mapped attribute (`attribute.job_workflow_ref/<owner>/<repo>/.github/workflows/<file>@refs/heads/main`). The attribute has to be in the mapping, or no token ever matches.
+- **A reusable workflow's identity is its own file.** `deploy.yml` runs from `ci.yml` as a reusable workflow, and its job's `job_workflow_ref` names `deploy.yml`, so that is the file the deployer's binding names.
 
 ## Review questions
 
@@ -86,7 +89,8 @@ The repository holds no Google Cloud credential, which the full-history secret s
 2. Why does the condition check the repository's ID and not its name?
 3. What stops a pull request from a fork from deploying?
 4. Why may the deployer act as the services' accounts, and why only those?
-5. Where does the hour-long access token come from, and what happens when it expires during a long job?
+5. Why bind each account to one workflow file, when every workflow already runs only from `main`?
+6. Where does the hour-long access token come from, and what happens when it expires during a long job?
 
 ## References
 
