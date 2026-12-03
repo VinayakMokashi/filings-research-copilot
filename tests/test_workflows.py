@@ -1,0 +1,216 @@
+"""The workflows' wiring, and the small scripts they run on the runner's own Python.
+
+Workflows can't run offline, so these tests read them as data: what the deploy rolls back
+to and when, and whether every step output a workflow reads is one a step writes. The
+scripts the workflows call are tested as functions, on invented descriptions and commits.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+yaml = pytest.importorskip("yaml")
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+NAMES = sorted(path.name for path in WORKFLOWS.glob("*.yml"))
+
+
+def script(name: str) -> ModuleType:
+    path = ROOT / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def workflow(name: str) -> dict[str, Any]:
+    loaded = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def steps(job: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(job.get("steps", []))
+
+
+def step(job: dict[str, Any], name: str) -> dict[str, Any]:
+    (found,) = [s for s in steps(job) if s.get("name") == name or s.get("id") == name]
+    return found
+
+
+def texts(value: Any) -> Iterator[str]:
+    """Every string in a parsed workflow value, keys and values."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from texts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from texts(item)
+
+
+# --- Every workflow ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_workflow_reads_as_jobs_of_steps(name: str) -> None:
+    jobs = workflow(name)["jobs"]
+
+    assert jobs
+    for job in jobs.values():
+        assert "steps" in job or "uses" in job
+
+
+_STEP_REF = re.compile(r"steps\.([A-Za-z_][\w-]*)\.(outputs\.([A-Za-z_][\w-]*)|outcome|conclusion)")
+_NEEDS_REF = re.compile(r"needs\.([A-Za-z_][\w-]*)\.outputs\.([A-Za-z_][\w-]*)")
+_SCRIPT = re.compile(r"scripts/\w+\.py")
+
+
+def writes(run_step: dict[str, Any], output: str) -> bool:
+    """Whether a run step writes `output`: in its own text, or in a script it runs."""
+    run = str(run_step.get("run", ""))
+    sources = [run] + [(ROOT / found).read_text(encoding="utf-8") for found in _SCRIPT.findall(run)]
+    return any(f"{output}=" in source or f'"{output}"' in source for source in sources)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_step_output_a_workflow_reads_is_written(name: str) -> None:
+    jobs = workflow(name)["jobs"]
+    for job_name, job in jobs.items():
+        by_id = {s["id"]: s for s in steps(job) if "id" in s}
+        for text in texts(job):
+            for step_id, _, output in _STEP_REF.findall(text):
+                assert step_id in by_id, f"{name}: {job_name} reads a step {step_id!r}"
+                if output and "run" in by_id[step_id]:
+                    assert writes(by_id[step_id], output), f"{name}: {step_id}.{output}"
+            for needed, output in _NEEDS_REF.findall(text):
+                needs = job.get("needs", [])
+                assert needed in ([needs] if isinstance(needs, str) else needs)
+                assert output in jobs[needed].get("outputs", {}), f"{name}: {needed}.{output}"
+
+
+# --- The deploy's rollback --------------------------------------------------------------
+
+
+def described(*traffic: dict[str, Any]) -> dict[str, Any]:
+    """A service's description as `gcloud run services describe --format=json` gives it."""
+    return {
+        "kind": "Service",
+        "metadata": {"name": "api"},
+        "status": {"latestReadyRevisionName": "api-00012-new", "traffic": list(traffic)},
+    }
+
+
+@pytest.mark.parametrize(
+    ("traffic", "split"),
+    [
+        # On the latest revision, as after a deploy that passed
+        (
+            [{"latestRevision": True, "percent": 100, "revisionName": "api-00012-new"}],
+            "api-00012-new=100",
+        ),
+        # Pinned by a rollback: the latest ready revision (rejected) serves nothing
+        ([{"percent": 100, "revisionName": "api-00010-old"}], "api-00010-old=100"),
+        # Split between two, with a tag that serves nothing and one listed twice
+        (
+            [
+                {"percent": 90, "revisionName": "api-00010-old"},
+                {"percent": 10, "revisionName": "api-00011-mid"},
+                {"revisionName": "api-00012-new", "tag": "trial", "url": "https://trial---api"},
+                {"percent": 0, "revisionName": "api-00009-older"},
+            ],
+            "api-00010-old=90,api-00011-mid=10",
+        ),
+        (
+            [
+                {"percent": 60, "revisionName": "api-00010-old"},
+                {"percent": 40, "revisionName": "api-00010-old", "tag": "stable"},
+            ],
+            "api-00010-old=100",
+        ),
+    ],
+)
+def test_the_rollback_target_is_the_split_that_served(
+    traffic: list[dict[str, Any]], split: str
+) -> None:
+    assert script("traffic_split").serving(described(*traffic)) == split
+
+
+def test_a_description_without_serving_revisions_stops_the_rollout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("traffic_split")
+    good, empty = tmp_path / "good.json", tmp_path / "empty.json"
+    good.write_text(json.dumps(described({"percent": 100, "revisionName": "api-1"})), "utf-8")
+    empty.write_text(json.dumps({"status": {}}), encoding="utf-8")
+
+    assert module.main([str(good)]) == 0
+    assert capsys.readouterr().out == "api-1=100\n"
+    assert module.main([str(empty)]) == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_a_deploy_rolls_back_when_it_fails_or_is_cancelled() -> None:
+    job = workflow("deploy.yml")["jobs"]["deploy"]
+    rollout, rollback = step(job, "rollout"), step(job, "Roll back to the previous revisions")
+
+    assert "scripts/traffic_split.py" in rollout["run"]
+    assert "latestReadyRevisionName" not in rollout["run"]
+    condition = rollback["if"]
+    assert "failure()" in condition
+    assert "cancelled()" in condition
+    assert "steps.rollout.outcome != 'skipped'" in condition
+    # Every service is tried, and the step still fails when one couldn't be moved back
+    assert '--to-revisions "$serving"' in rollback["run"]
+    assert "failed=1" in rollback["run"]
+    assert rollback["run"].rstrip().endswith('exit "$failed"')
+    assert steps(job)[-1] is rollback
+    assert 0 < job["timeout-minutes"] <= 120
+    assert 0 < rollback["timeout-minutes"] <= job["timeout-minutes"]
+
+
+def test_every_request_the_deploy_makes_has_a_time_limit() -> None:
+    job = workflow("deploy.yml")["jobs"]["deploy"]
+    runs = [s["run"] for s in steps(job) if "run" in s]
+
+    curls = [line for run in runs for line in run.splitlines() if re.search(r"\bcurl\b", line)]
+    assert curls
+    for line in curls:
+        assert "--max-time" in line, line
+
+
+# curl's long options these workflows use, with whether each takes a value
+CURL_OPTIONS = {
+    "--max-time": True,
+    "--retry": True,
+    "--retry-delay": True,
+    "--retry-all-errors": False,
+}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_curl_option_is_one_curl_knows_with_its_value(name: str) -> None:
+    for text in texts(workflow(name)):
+        for line in text.splitlines():
+            if not re.search(r"\bcurl\b", line):
+                continue
+            words = line.split()
+            for index, word in enumerate(words):
+                if not word.startswith("--"):
+                    continue
+                assert word in CURL_OPTIONS, f"{name}: {line.strip()}"
+                if CURL_OPTIONS[word]:
+                    assert re.fullmatch(r"\d+", words[index + 1]), f"{name}: {line.strip()}"

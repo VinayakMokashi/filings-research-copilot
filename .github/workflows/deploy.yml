@@ -4,7 +4,8 @@
 #
 # Keyless: GitHub's OIDC token becomes an hour of the deployer account's access through
 # workload identity federation, which accepts only this repository's main branch. A
-# failed smoke test moves every service's traffic back to the revision it replaced.
+# deploy that fails or is cancelled once its rollout has begun puts each service's
+# traffic back on the revisions that served it before, in the same shares.
 name: Deploy
 
 on:
@@ -23,6 +24,9 @@ jobs:
   deploy:
     name: Build, push, roll out, smoke-test
     runs-on: ubuntu-latest
+    # A deploy takes about ten minutes. One that hangs is cancelled at this limit, and
+    # rolled back like a failed one.
+    timeout-minutes: 60
     environment:
       name: production
       url: ${{ steps.rollout.outputs.ui_url }}
@@ -91,7 +95,7 @@ jobs:
             -e HF_HUB_OFFLINE=1 "$REGISTRY/api:$GITHUB_SHA"
           started=""
           for _ in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/health; then started=yes; break; fi
+            if curl -fsS --max-time 10 http://127.0.0.1:8080/health; then started=yes; break; fi
             sleep 2
           done
           echo
@@ -132,16 +136,19 @@ jobs:
           cache-from: type=gha,scope=ui
           cache-to: type=gha,mode=max,scope=ui
 
-      # Each service's revision before this deploy is recorded first, for the rollback.
-      # A rollback pins traffic to a revision, so a rollout sends it to the latest again.
+      # Each service's traffic before this deploy is recorded first, for the rollback: the
+      # revisions serving it and their shares (scripts/traffic_split.py), not the latest
+      # ready revision, which after a rollback is the build it rejected. A rollback pins
+      # traffic to revisions, so a rollout sends it to the latest again.
       - id: rollout
         name: Roll out the new revisions
         run: |
           : > "$RUNNER_TEMP/previous.txt"
           for service in $SERVICES; do
-            previous="$(gcloud run services describe "$service" --region "$REGION" \
-              --project "$PROJECT" --format='value(status.latestReadyRevisionName)')"
-            echo "$service $previous" >> "$RUNNER_TEMP/previous.txt"
+            gcloud run services describe "$service" --region "$REGION" --project "$PROJECT" \
+              --format=json > "$RUNNER_TEMP/$service.json"
+            serving="$(python3 scripts/traffic_split.py "$RUNNER_TEMP/$service.json")"
+            echo "$service $serving" | tee -a "$RUNNER_TEMP/previous.txt"
             gcloud run services update "$service" --image "$REGISTRY/$service:$GITHUB_SHA" \
               --region "$REGION" --project "$PROJECT" --quiet
             gcloud run services update-traffic "$service" --to-latest \
@@ -165,11 +172,11 @@ jobs:
         env:
           ID_TOKEN: ${{ steps.token.outputs.id_token }}
         run: |
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 \
+          curl -fsS --max-time 60 --retry 5 --retry-all-errors --retry-delay 5 \
             -H "Authorization: Bearer $ID_TOKEN" "$API_URL/health" | tee health.json
           echo
           jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .commit == $sha' health.json
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 5 \
+          curl -fsS --max-time 60 --retry 3 --retry-all-errors --retry-delay 5 \
             -H "Authorization: Bearer $ID_TOKEN" "$API_URL/ready" | tee ready.json
           echo
           jq -e '.ready' ready.json
@@ -187,14 +194,14 @@ jobs:
         env:
           ID_TOKEN: ${{ steps.worker_token.outputs.id_token }}
         run: |
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 \
+          curl -fsS --max-time 60 --retry 5 --retry-all-errors --retry-delay 5 \
             -H "Authorization: Bearer $ID_TOKEN" "$WORKER_URL/health" | tee worker.json
           echo
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' worker.json
 
       - name: "Smoke test: the MCP server answers an MCP client"
         run: |
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 -X POST "$MCP_URL/mcp" \
+          curl -fsS --max-time 60 --retry 5 --retry-all-errors --retry-delay 5 -X POST "$MCP_URL/mcp" \
             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"deploy-smoke-test","version":"1"}}}' \
             | tee mcp.txt
@@ -202,20 +209,31 @@ jobs:
 
       - name: "Smoke test: the web UI is up, and serves the page an idle tab goes to"
         run: |
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 \
+          curl -fsS --max-time 60 --retry 5 --retry-all-errors --retry-delay 5 \
             "${{ steps.rollout.outputs.ui_url }}/_stcore/health"
-          curl -fsS --retry 3 --retry-all-errors --retry-delay 5 -o paused.html \
+          curl -fsS --max-time 60 --retry 3 --retry-all-errors --retry-delay 5 -o paused.html \
             -w '%{content_type}\n' "${{ steps.rollout.outputs.ui_url }}/app/static/paused.html" \
             | tee paused.type
           grep -q '^text/html' paused.type
           grep -q 'Continue' paused.html
 
+      # A deploy that fails or is cancelled (by hand, or at the job's time limit) once its
+      # rollout has begun. Each service goes back to the split recorded for it, even when
+      # another's rollback fails; the step fails if any did.
       - name: Roll back to the previous revisions
-        if: failure() && steps.rollout.outcome != 'skipped'
+        if: ${{ (failure() || cancelled()) && steps.rollout.outcome != 'skipped' }}
+        timeout-minutes: 10
         run: |
-          while read -r service revision; do
-            [ -n "$revision" ] || continue
-            gcloud run services update-traffic "$service" --to-revisions "$revision=100" \
-              --region "$REGION" --project "$PROJECT" --quiet
-            echo "$service: traffic back on $revision"
+          [ -f "$RUNNER_TEMP/previous.txt" ] || exit 0
+          failed=0
+          while read -r service serving; do
+            [ -n "$serving" ] || continue
+            if gcloud run services update-traffic "$service" --to-revisions "$serving" \
+                --region "$REGION" --project "$PROJECT" --quiet < /dev/null; then
+              echo "$service: traffic back on $serving"
+            else
+              echo "::error::$service: traffic couldn't be moved back to $serving; move it by hand."
+              failed=1
+            fi
           done < "$RUNNER_TEMP/previous.txt"
+          exit "$failed"
