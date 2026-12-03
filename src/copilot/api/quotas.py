@@ -9,8 +9,9 @@ back.
 
 A visitor is whoever sends the same `X-Visitor-ID` header (the UI keeps one per browser
 session), or else the same address. The header is the client's word, so a client that
-changes it at will escapes its own limit, but not the total. Visitors are stored as a
-short hash, never as the id or address itself.
+changes it at will escapes its own limit, but not the total. The daily canary's id,
+`canary`, is shorter than any other a client may send, and stands for the canary alone.
+Visitors are stored as a short hash, never as the id or address itself.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from typing import Any, Literal, Protocol
 import psycopg
 from fastapi import Request
 
-_VISITOR = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_VISITOR = re.compile(r"^(?:[A-Za-z0-9_-]{8,64}|canary)$")  # `canary`: copilot.eval.canary's
 
 
 @dataclass(frozen=True, slots=True)
