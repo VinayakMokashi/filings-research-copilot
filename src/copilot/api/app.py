@@ -69,7 +69,7 @@ from copilot.agents.graph import Turn
 from copilot.agents.memory import ANONYMOUS
 from copilot.agents.router import ROUTES, Route
 from copilot.answer.bandit import FIXED
-from copilot.api.cache import Cached, Kind, age_seconds, reusable
+from copilot.api.cache import AnswerCache, Cached, Kind, age_seconds, reusable
 from copilot.api.exchanges import exchange_record
 from copilot.api.quotas import seconds_until_reset, visitor_key
 from copilot.api.runs import Run, wait_for_turn
@@ -405,11 +405,11 @@ async def _run(
             body.retry_of,
         )
         if services.cache is not None and cacheable(body) and reusable(response):
-            now = datetime.now(UTC)
-            await anyio.to_thread.run_sync(services.cache.put, body.question, response, now, kind)
-        reward = await anyio.to_thread.run_sync(_reward, services, exchange)
-        if reward is not None:
-            yield ServerSentEvent(event="event", data=reward)
+            await anyio.to_thread.run_sync(_store, services.cache, body.question, response, kind)
+        if exchange is not None:
+            reward = await anyio.to_thread.run_sync(_reward, services, exchange)
+            if reward is not None:
+                yield ServerSentEvent(event="event", data=reward)
     yield ServerSentEvent(event="done", data=ids)
 
 
@@ -434,20 +434,34 @@ def _keep(
     usage: list[dict[str, Any]],
     canary: bool,
     retry_of: str | None = None,
-) -> dict[str, Any]:
-    """Remember an exchange, so a rating or a second answer can find it."""
-    exchange = exchange_record(
-        request_id=request_id,
-        thread_id=thread_id,
-        response=response,
-        details=details,
-        events=usage,
-        now=datetime.now(UTC),
-        canary=canary,
-        retry_of=retry_of,
-    )
-    services.exchanges.add(exchange)
+) -> dict[str, Any] | None:
+    """Remember an exchange, so a rating or a second answer can find it; None when it
+    can't be kept."""
+    try:
+        exchange = exchange_record(
+            request_id=request_id,
+            thread_id=thread_id,
+            response=response,
+            details=details,
+            events=usage,
+            now=datetime.now(UTC),
+            canary=canary,
+            retry_of=retry_of,
+        )
+        services.exchanges.add(exchange)
+    except Exception:  # the visitor has the answer; a rating of it just won't find it
+        log.exception("api.keep_failed", request_id=request_id)
+        return None
     return exchange
+
+
+def _store(cache: AnswerCache, question: str, response: dict[str, Any], kind: Kind) -> None:
+    """Keep an answer for the next anonymous asker of its question; one that can't be kept
+    only costs that asker a run."""
+    try:
+        cache.put(question, response, datetime.now(UTC), kind)
+    except Exception:
+        log.exception("api.store_failed")
 
 
 def _details(services: Services, thread_id: str) -> dict[str, Any]:
