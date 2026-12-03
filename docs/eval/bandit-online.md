@@ -13,7 +13,7 @@ Does the bandit's policy earn at least the reward of the fixed answer model it w
   - `strong-low`: the same model at low effort;
   - `fast`: Qwen3.8 27B with reasoning off.
 - **Two randomized groups.** A coin flip sent each paid answer to the fixed arm (the control) or to the policy, ε-greedy with ε = 0.2 / (1 + t/50) after t rewards. Both groups' rewards updated the arms' averages.
-- **The reward,** quality alone (λ = 0): the faithfulness judge (prompt 1, Cerebras's Qwen with reasoning off) gave 1 when every cited sentence was supported by its source, and 0 otherwise.
+- **The reward,** quality alone (λ = 0): the faithfulness judge (prompt 1, Cerebras's Qwen with reasoning off) gave 1 when every sentence was cited and supported by its source, and 0 otherwise (an uncited sentence, such as a labelled assessment, earns 0).
 - **The questions:** the canary asked the routing set's 30 dev questions on the doc route in turn, ten a day, and twenty on the weekdays of 16 to 20 November, each in a new conversation so that no answer came from the cache. The judge scored every canary answer.
 - **The window** (`poe bandit-report --since 2026-11-15 --until 2026-11-23 --name one-week`): every answer an arm wrote from 15 November to the end of 22 November (UTC). Two weeks were planned. After the first day, before any comparison, the owner shortened them to one ([amendment](../decisions/0036-bandit-online.md#amendment-15-november-a-week-instead-of-two)).
 - **The test:** each group's mean reward with a bootstrap interval, and the policy's difference from the control with a two-sample permutation test.
@@ -65,7 +65,7 @@ The API answered no visitor's question in the week: its request log holds only t
 ## Limits
 
 - **The judge shares a model with the arm the policy chose.** The judge is Qwen, and so is `fast`, which wrote 52 of the policy's 57 answers. A judge may favour its own model's writing, so part of `fast`'s lead could be the judge's taste. A judge from another model family would separate the two. Offline, on correctness rather than faithfulness, `fast` came last of the three arms (0.61, against 0.65 for `strong`; not significant; [report](bandit-routing.md)).
-- **Faithfulness isn't correctness.** The reward says every cited sentence holds up against its source. It doesn't say that the answer is right or complete, and a refusal that cites can earn it.
+- **Faithfulness isn't correctness.** The reward says every sentence is cited and holds up against its source. It doesn't say that the answer is right or complete, and a refusal that cites can earn it.
 - **The reward ignores price, by the owner's choice.** The policy's answers cost about half as much again as the control's. With a cost penalty of 100 the control wins. The cap bounds the money: the bandit spent under $0.13 on its busiest day.
 - **The project's own questions.** The canary asks 30 questions in turn, and the week's plan asked 20 of them five times and 10 three times (16 November lost eleven). Both groups drew from the same days and questions, so the comparison is fair, but visitors' questions may differ.
 - **A small sample.** About 60 judged answers a group can show only a difference of roughly 12 to 17 points.
