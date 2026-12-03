@@ -1,6 +1,17 @@
 # Keyless deploys: GitHub Actions exchanges its OIDC token for a short-lived token of
 # the deployer service account. Only this repository's main branch is accepted, and no
-# service-account key exists anywhere (ADR-0016, ADR-0031).
+# service-account key exists anywhere (ADR-0016, ADR-0031). Each GitHub identity is bound
+# to the one workflow file that uses it (the token's job_workflow_ref), so a job in another
+# workflow, such as the canary's, which runs third-party code, can't act as the deployer.
+
+locals {
+  workflows = "${var.github_repository}/.github/workflows"
+  # principalSet for the jobs defined in one workflow file on main.
+  from_workflow = {
+    for name in ["deploy", "nightly", "canary"] :
+    name => "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.job_workflow_ref/${local.workflows}/${name}.yml@refs/heads/main"
+  }
+}
 
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "github"
@@ -20,6 +31,9 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository"    = "assertion.repository"
     "attribute.repository_id" = "assertion.repository_id"
     "attribute.ref"           = "assertion.ref"
+    # The workflow file that defines the job, at its ref (for deploy.yml, called from
+    # ci.yml, it is deploy.yml's own): the bindings below match on it.
+    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
   }
   attribute_condition = join(" && ", [
     "assertion.repository_id == '${var.github_repository_id}'",
@@ -58,10 +72,11 @@ resource "google_service_account" "deployer" {
   depends_on = [google_project_service.this]
 }
 
+# Only deploy.yml's job may act as the deployer.
 resource "google_service_account_iam_member" "deployer_from_github" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id/${var.github_repository_id}"
+  member             = local.from_workflow["deploy"]
 }
 
 resource "google_artifact_registry_repository_iam_member" "deployer_pushes_images" {
@@ -102,10 +117,11 @@ resource "google_service_account" "evaluator" {
   depends_on = [google_project_service.this]
 }
 
+# Only nightly.yml's job may act as the evaluator.
 resource "google_service_account_iam_member" "evaluator_from_github" {
   service_account_id = google_service_account.evaluator.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id/${var.github_repository_id}"
+  member             = local.from_workflow["nightly"]
 }
 
 resource "google_storage_bucket_iam_member" "evaluator_reads_data" {
@@ -125,10 +141,11 @@ resource "google_service_account" "canary" {
   depends_on = [google_project_service.this]
 }
 
+# Only canary.yml's job may act as the canary.
 resource "google_service_account_iam_member" "canary_from_github" {
   service_account_id = google_service_account.canary.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id/${var.github_repository_id}"
+  member             = local.from_workflow["canary"]
 }
 
 # Enabling Compute gives its default service account Editor on the project. Nothing here
