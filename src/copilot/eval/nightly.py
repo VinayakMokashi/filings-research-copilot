@@ -48,8 +48,11 @@ TESTED = ("correct", "answered", "routing_accuracy", "sql_accuracy")
 # Answers that cite filing pages, so the faithfulness check can read them: the doc agent's
 # and the hybrid's, whatever the route, so one the data agent handed on counts too
 CITING_KINDS = ("doc", "hybrid")
-# A Python traceback's last line starts with the exception's class
-_EXCEPTION = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception))\b")
+# After a Python traceback's last header, the first line that isn't indented starts with
+# the class of the exception that ended the process, whatever its name, before its message
+# ("decimal.InvalidOperation: [...]"), which may run over several lines
+_TRACEBACK = "Traceback (most recent call last):"
+_EXCEPTION = re.compile(r"([A-Za-z_][\w.]*)(?::|$)")
 
 
 def choose_slice(
@@ -89,17 +92,21 @@ def steps(run: str, results_dir: Path, ids_file: Path | None = None) -> list[Ste
     ]
 
 
-def failure(log: Path, code: int = 1) -> str:
-    """Why a step failed, from its exit code and its log: a model's spent quota, another
-    model error, or the class of the exception that ended it. Never a message, which could
-    quote a question."""
-    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+def failure(log: Path, code: int = 1, start: int = 0) -> str:
+    """Why a step failed, from its exit code and its last attempt's output (its log from
+    byte `start` on): a model's spent quota, another model error, or the class of the
+    exception that ended it. Never a message, which could quote a question."""
+    with log.open("rb") as output:
+        output.seek(start)
+        lines = output.read().decode("utf-8", errors="replace").splitlines()
     if code == RETRY_LATER:
         if any("quota is used up" in line for line in lines):
             return "a model's quota stayed spent"
         return "a model call kept failing"
-    for line in reversed(lines):
-        if match := _EXCEPTION.match(line.strip()):
+    headers = [number for number, line in enumerate(lines) if line.startswith(_TRACEBACK)]
+    if headers:
+        ended = next((line for line in lines[headers[-1] + 1 :] if line[:1].strip()), "")
+        if match := _EXCEPTION.match(ended):
             return match.group(1)
     return "no exception in the log"
 
@@ -138,6 +145,7 @@ def run_steps(
         began = clock()
         reruns = 0
         while True:
+            start = log.stat().st_size if reruns else 0  # where this attempt's output begins
             attempt = clock()
             with log.open("a" if reruns else "w", encoding="utf-8") as output:
                 code = subprocess.run(
@@ -168,7 +176,7 @@ def run_steps(
             "seconds": round(clock() - began, 1),
         }
         if outcome["failed"]:
-            outcome["error"] = failure(log, code)
+            outcome["error"] = failure(log, code, start)
         outcomes.append(outcome)
     return outcomes
 
