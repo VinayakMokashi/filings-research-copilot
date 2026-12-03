@@ -15,6 +15,7 @@ from copilot.eval.nightly import (
     copilot_rows,
     failure,
     history_line,
+    instruments,
     run_steps,
     set_rows,
     steps,
@@ -219,6 +220,29 @@ def test_a_rise_is_never_a_regression() -> None:
 
     assert better[0]["difference"] == 0.5
     assert not better[0]["regression"]
+
+
+def test_correct_is_tested_only_against_a_baseline_the_same_judge_graded(
+    tmp_path: Path,
+) -> None:
+    run, results = "nightly-2026-12-06-full", tmp_path / "results"
+    for suite, judge in (("correctness", "qwen-3.8-27b-p2"), ("faithfulness", "qwen-3.8-27b-f2")):
+        write_jsonl(results / suite / f"{run}--{judge}" / "dev" / "items.jsonl", [{"id": "a"}])
+    judged = {"judge": "qwen-3.8-27b-p2"}
+    baseline = night_of([1.0] * 30 + [0.0] * 10) | {"instruments": judged}
+    dropped = night_of([0.0] * 12 + [1.0] * 18 + [0.0] * 10)
+
+    def tested(night: dict[str, Any], before: dict[str, Any]) -> list[str]:
+        return [test["metric"] for test in compare(night, before)]
+
+    assert instruments(results, run) == {"judge": "qwen-3.8-27b-p2", "checker": "qwen-3.8-27b-f2"}
+    assert instruments(results, "nightly-2026-12-07-slice") == {"judge": None, "checker": None}
+    assert compare(dropped | {"instruments": judged}, baseline)[0]["regression"]
+    other = dropped | {"instruments": {"judge": "qwen-3.8-27b-p3"}}
+    assert tested(other, baseline) == ["answered", "routing_accuracy"]  # no verdict on correct
+    unrecorded = night_of([1.0] * 30 + [0.0] * 10)  # a baseline from before judges were kept
+    assert tested(dropped | {"instruments": judged}, unrecorded)[0] == "answered"
+    assert tested(dropped, baseline)[0] == "correct"  # a night that doesn't say, as before
 
 
 def test_the_history_line_leaves_out_every_question() -> None:

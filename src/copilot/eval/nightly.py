@@ -14,7 +14,8 @@ A night keeps metrics only: for each question its id, its categories, its scores
 and its time, never a question or an answer, since FinanceBench's licence keeps those out
 of the public history. It is compared with the last full run on the questions both
 answered, metric by metric, by a paired permutation test, and the night's tests are
-adjusted together (Holm): a significant drop is a regression.
+adjusted together (Holm): a significant drop is a regression. Correctness is compared only
+with a full run the same judge graded, so a night keeps which judges graded it.
 """
 
 from __future__ import annotations
@@ -193,14 +194,37 @@ def _jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _items(results_dir: Path, suite: str, run: str) -> dict[str, dict[str, Any]]:
-    """A finished step's per-question rows by id; empty when the step didn't finish.
-    A judge's run is named after the answers run and the judge (`<run>--<judge>`)."""
+def _finished(results_dir: Path, suite: str, run: str) -> Path | None:
+    """A finished step's rows file; None when the step didn't finish. A judge's run is named
+    after the answers run and the judge (`<run>--<judge>`)."""
     judged = sorted((results_dir / suite).glob(f"{run}--*/dev/items.jsonl"))
     for path in [*judged, results_dir / suite / run / "dev" / "items.jsonl"]:
         if path.exists():
-            return {row["id"]: row for row in _jsonl(path)}
-    return {}
+            return path
+    return None
+
+
+def _items(results_dir: Path, suite: str, run: str) -> dict[str, dict[str, Any]]:
+    """A finished step's per-question rows by id; empty when the step didn't finish."""
+    path = _finished(results_dir, suite, run)
+    return {} if path is None else {row["id"]: row for row in _jsonl(path)}
+
+
+def _grader(results_dir: Path, suite: str, run: str) -> str | None:
+    """The judge whose rows `_items` reads, as their run names it ("qwen-3.8-27b-p2")."""
+    path = _finished(results_dir, suite, run)
+    named = path.parents[1].name if path is not None else ""
+    return named.removeprefix(f"{run}--") if named.startswith(f"{run}--") else None
+
+
+def instruments(results_dir: Path, run: str) -> dict[str, str | None]:
+    """What graded the night's answers: the answer judge and the faithfulness check, each a
+    model and its prompt version; None for a step that didn't finish. A night records them
+    so that `compare` never measures a change of judge as the copilot's (ADR-0014)."""
+    return {
+        "judge": _grader(results_dir, "correctness", run),
+        "checker": _grader(results_dir, "faithfulness", run),
+    }
 
 
 def _judge_error(verdict: Mapping[str, Any] | None) -> float | None:
@@ -317,11 +341,24 @@ def scores(night: Mapping[str, Any], metric: str) -> dict[str, float]:
     return {row["id"]: float(row[key]) for row in night.get(part, []) if row.get(key) is not None}
 
 
+def _same_judge(night: Mapping[str, Any], baseline: Mapping[str, Any]) -> bool:
+    """Whether the baseline was graded by the night's judge (its `instruments`); true for a
+    night that doesn't say, as nights from before judges were recorded don't."""
+    judge = (night.get("instruments") or {}).get("judge")
+    return judge is None or judge == (baseline.get("instruments") or {}).get("judge")
+
+
 def compare(night: Mapping[str, Any], baseline: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Each tested metric against the baseline on the questions both have, Holm-adjusted
-    across the night's tests; a significant drop is a regression."""
+    across the night's tests; a significant drop is a regression.
+
+    `correct` is tested only against a baseline graded by the same judge: after a change of
+    judge or of its prompt it draws no verdict until a full night the new judge graded
+    becomes the baseline."""
     tests: list[dict[str, Any]] = []
     for metric in TESTED:
+        if metric == "correct" and not _same_judge(night, baseline):
+            continue
         now, before = scores(night, metric), scores(baseline, metric)
         shared = [question_id for question_id in before if question_id in now]
         if not shared:
