@@ -3,7 +3,9 @@
 The free tier allows each model about 200,000 tokens a day, a few dozen answers, so a
 public copilot needs two limits: one per visitor, so that one person can't spend the day's
 budget, and one in total, so that many can't either. Both reset at midnight UTC, and a
-question over either gets a 429 with `Retry-After` before any model call.
+question over either gets a 429 with `Retry-After` before any model call. A question that
+never gets its turn (the copilot stayed busy, or the visitor left while waiting) is given
+back.
 
 A visitor is whoever sends the same `X-Visitor-ID` header (the UI keeps one per browser
 session), or else the same address. The header is the client's word, so a client that
@@ -37,6 +39,11 @@ class QuotaStore(Protocol):
         """Count one question for `visitor` on `day`, unless a limit is already reached."""
         ...
 
+    def refund(self, visitor: str, day: date) -> None:
+        """Uncount one question `take` counted for `visitor` on `day`, as for a question
+        that never got its turn."""
+        ...
+
 
 class MemoryQuotas:
     """Quotas kept in the process: for tests, and for runs without Postgres."""
@@ -55,6 +62,12 @@ class MemoryQuotas:
                 return Verdict(False, "total")
             self.counts[(visitor, day)] = mine + 1
             return Verdict(True)
+
+    def refund(self, visitor: str, day: date) -> None:
+        with self._lock:
+            mine = self.counts.get((visitor, day), 0)
+            if mine > 0:
+                self.counts[(visitor, day)] = mine - 1
 
 
 class PostgresQuotas:
@@ -94,6 +107,14 @@ class PostgresQuotas:
                 (visitor, day),
             )
             return Verdict(True)
+
+    def refund(self, visitor: str, day: date) -> None:
+        with self._lock:
+            self.connection.execute(
+                "UPDATE question_quota SET questions = questions - 1 "
+                "WHERE visitor = %s AND day = %s AND questions > 0",
+                (visitor, day),
+            )
 
 
 def visitor_key(request: Request) -> str:
