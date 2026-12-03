@@ -28,11 +28,12 @@ import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-# The paths the images are built from (Dockerfile, .dockerignore). README.md and LICENSE
+# The paths the images are built from: every file the Dockerfile copies, what decides which
+# files the build sees (.dockerignore), and the data bundle's pin. README.md and LICENSE
 # are copied too, but only as the package's metadata, so a change there isn't deployed.
 IMAGE_PATHS = re.compile(
-    r"^(src/|Dockerfile$|pyproject\.toml$|uv\.lock$|eval/(routing|results)/"
-    r"|infra/data-bundle\.json$)"
+    r"^(src/|Dockerfile$|\.dockerignore$|pyproject\.toml$|uv\.lock$|eval/(routing|results)/"
+    r"|data/reference/(companies\.csv|facts_descriptions\.json)$|infra/data-bundle\.json$)"
 )
 ENVIRONMENT = "production"
 LOOKED_AT = 30  # the newest deployments looked at; when none of them succeeded, deploy

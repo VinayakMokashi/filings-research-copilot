@@ -367,6 +367,11 @@ def test_the_last_deploy_is_the_newest_production_deployment_that_succeeded() ->
         (B, ["infra/data-bundle.json"], True),
         (B, ["eval/results/copilot/dev/summary.json"], True),
         (B, ["eval/labels/answer-correctness.jsonl"], False),
+        # The reference files the API, MCP server and worker read at start
+        (B, ["data/reference/facts_descriptions.json"], True),
+        (B, ["data/reference/companies.csv"], True),
+        (B, ["data/reference/financebench_manifest.json"], False),
+        (B, [".dockerignore"], True),
     ],
 )
 def test_a_push_deploys_when_what_the_images_hold_changed(
@@ -452,3 +457,40 @@ def test_ci_asks_the_filter_with_read_access_to_deployments() -> None:
     assert diff["run"].startswith("python3 scripts/deploy_changes.py")
     assert diff["env"] == {"GH_TOKEN": "${{ github.token }}"}
     assert "github.event.before" not in "".join(texts(job))
+
+
+# Copied into the images only as the package's metadata, so a change there isn't deployed
+METADATA = {"README.md", "LICENSE"}
+
+
+def copied() -> list[str]:
+    """Every path the Dockerfile copies from the build's own files (not from a stage)."""
+    sources = []
+    for line in (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines():
+        words = line.split()
+        if not words or words[0] != "COPY":
+            continue
+        flags = [word for word in words[1:] if word.startswith("--")]
+        if any(flag.startswith("--from=") for flag in flags):
+            continue
+        sources += [word for word in words[1:-1] if not word.startswith("--")]
+    return sources
+
+
+def sent() -> list[str]:
+    """Every path .dockerignore lets the build see."""
+    lines = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    return [line[1:].rstrip("/") for line in lines if line.startswith("!")]
+
+
+@pytest.mark.parametrize("paths", [copied, sent], ids=["copied", "sent"])
+def test_a_change_to_anything_the_images_hold_is_deployed(paths: Callable[[], list[str]]) -> None:
+    module = script("deploy_changes")
+    found = paths()
+
+    assert "data/reference/companies.csv" in found
+    for path in found:
+        if path in METADATA:
+            continue
+        inside = path + "/any.py" if (ROOT / path).is_dir() else path
+        assert module.holds_image_change([inside]), path
