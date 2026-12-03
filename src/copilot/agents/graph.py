@@ -190,7 +190,9 @@ class Components:
     hybrid: HybridAnswerer
     matcher: CompanyMatcher
     chat: LLMClient
-    companies: Sequence[str] = ()
+    companies: Sequence[str] = ()  # the companies whose reported figures the database holds
+    filed: Sequence[str] = ()  # the companies whose filings the doc agent searches
+    filings: int = 0  # how many filings it searches
     meters: Sequence[PacedLLM] = ()
     strict: bool = False
     checker: LLMClient | None = None
@@ -225,8 +227,7 @@ CHECK_FAILED = {  # why an answer went out unchecked, by the event `failure` nam
 TABLE_ROWS = 50  # rows of a query result a response carries, for a table or a chart
 SMALLTALK_PROMPT = (
     "You are the research assistant of a copilot for public-company filings. It answers "
-    "questions about the 10-K and 10-Q filings, and the figures reported in them, of these "
-    "companies: {companies}. Every answer cites its sources: filing pages, or the query "
+    "questions about {coverage}. Every answer cites its sources: filing pages, or the query "
     "behind a figure. It doesn't give investment advice or predict prices. Reply to the "
     "user's message briefly and warmly, in one to three sentences, and suggest a kind of "
     "question it can answer when that helps."
@@ -251,6 +252,27 @@ def usage(meters: Iterable[PacedLLM]) -> dict[str, tuple[int, int]]:
             old_prompt, old_completion = total.get(model, (0, 0))
             total[model] = (old_prompt + prompt, old_completion + completion)
     return total
+
+
+def coverage(companies: Sequence[str], filed: Sequence[str], filings: int) -> str:
+    """What the copilot covers, as small talk tells it: the filings the doc agent searches
+    and their companies (`filed`), then the companies whose reported figures the database
+    holds (`companies`) but whose filings it doesn't search. Without `filed`, the filings and
+    figures of `companies`, as one list."""
+    if not filed:
+        names = ", ".join(companies) or "about 40"
+        return (
+            "the 10-K and 10-Q filings, and the figures reported in them, of these companies: "
+            + names
+        )
+    text = f"{filings} SEC filings from {len(filed)} public companies ({', '.join(filed)})"
+    figures_only = [name for name in companies if name not in set(filed)]
+    if not figures_only:
+        return f"{text}, and the figures reported in them"
+    return (
+        f"{text}, and the reported figures of {len(filed) + len(figures_only)} companies: "
+        f"those and {', '.join(figures_only)}, whose filings it doesn't search"
+    )
 
 
 def failure(exc: Exception) -> tuple[str, str]:
@@ -706,7 +728,8 @@ def build_graph(
         return {"result": brief_record(written)}
 
     def smalltalk(state: CopilotState) -> dict[str, Any]:
-        prompt = SMALLTALK_PROMPT.format(companies=", ".join(parts.companies) or "about 40")
+        covered = coverage(parts.companies, parts.filed, parts.filings)
+        prompt = SMALLTALK_PROMPT.format(coverage=covered)
         try:
             response = parts.chat.complete(
                 [system(prompt), user(state["standalone"])],
