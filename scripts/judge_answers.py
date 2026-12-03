@@ -154,6 +154,9 @@ def main(argv: list[str] | None = None) -> int:
             "id": q.id,
             "question_type": q.question_type,
             **{metric: float(done[q.id]["verdict"] == metric) for metric in METRICS},
+            # A verdict the judge failed to give says nothing about the answer: the nightly
+            # evaluation leaves it out of the correct share (copilot.eval.nightly).
+            "judge_error": done[q.id].get("error") is not None,
         }
         for q in questions
         if q.id in done

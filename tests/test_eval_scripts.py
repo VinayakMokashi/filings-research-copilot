@@ -266,6 +266,23 @@ def test_a_model_that_stops_a_judging_run_ends_it_to_run_again_later(
     assert len(kept.read_text("utf-8").splitlines()) == 4
 
 
+def test_each_judged_row_says_whether_the_judge_failed_to_give_a_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[int] = []
+
+    def respond(messages: Sequence[Message], role: ModelRole) -> str:
+        made.append(1)
+        return "not a verdict" if len(made) == 2 else VERDICT
+
+    code, _ = judging_run("judge_answers", tmp_path, monkeypatch, FakeLLM(respond))
+
+    assert code == 0
+    (items,) = (tmp_path / "results").rglob("items.jsonl")
+    rows = {row["id"]: row for row in map(json.loads, items.read_text("utf-8").splitlines())}
+    assert [rows[q.id]["judge_error"] for q in QUESTIONS] == [False, True, False, False]
+
+
 # --- A model that fails the data agent --------------------------------------------------
 
 SQL_QUESTIONS = [
