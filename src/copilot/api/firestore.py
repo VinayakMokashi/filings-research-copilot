@@ -6,9 +6,10 @@ runs only during demo windows. Firestore is always on, shared, and free at this 
 Conversations stay in memory (one API instance), since visitors keep no notes.
 
 - **Quotas** are two counters a day, one per visitor and one for everyone, raised
-  together in a batch. The check and the increment happen under the store's lock, which
-  serialises them within an instance. With more than one instance, a few questions could
-  slip past a limit at the same moment, which the daily budget tolerates.
+  together in a batch, and lowered together for a question that never got its turn. The
+  check and the increment happen under the store's lock, which serialises them within an
+  instance. With more than one instance, a few questions could slip past a limit at the
+  same moment, which the daily budget tolerates.
 - **Cached answers** are stored as JSON text, since Firestore can't hold the lists of
   rows inside lists that a data answer carries. Each has an `expires_at`, and a TTL
   policy deletes it after that.
@@ -79,8 +80,7 @@ class FirestoreQuotas:
         self._lock = threading.Lock()
 
     def take(self, visitor: str, day: date, per_visitor: int, total: int) -> Verdict:
-        everyone_doc = self.client.collection("quotas").document(day.isoformat())
-        mine_doc = everyone_doc.collection("visitors").document(visitor)
+        everyone_doc, mine_doc = self._documents(visitor, day)
         with self._lock:
             if _count(mine_doc.get()) >= per_visitor:
                 return Verdict(False, "visitor")
@@ -92,6 +92,19 @@ class FirestoreQuotas:
                 batch.set(doc, {"questions": _increment(1), "expires_at": expires}, merge=True)
             batch.commit()
             return Verdict(True)
+
+    def refund(self, visitor: str, day: date) -> None:
+        """Both counters down by one, in one batch: atomic increments, as `take`'s are."""
+        with self._lock:
+            batch = self.client.batch()
+            for doc in self._documents(visitor, day):
+                batch.set(doc, {"questions": _increment(-1)}, merge=True)
+            batch.commit()
+
+    def _documents(self, visitor: str, day: date) -> tuple[Any, Any]:
+        """The day's document for everyone, and the visitor's under it."""
+        everyone_doc = self.client.collection("quotas").document(day.isoformat())
+        return everyone_doc, everyone_doc.collection("visitors").document(visitor)
 
 
 class FirestoreSpend:

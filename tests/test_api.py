@@ -242,18 +242,23 @@ def test_a_failed_run_ends_with_one_error_then_done(tmp_path: Path) -> None:
     assert events == ["meta", "error", "done"]
 
 
-def test_a_busy_copilot_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_busy_copilot_says_so_and_keeps_no_quota(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     services = make_services(tmp_path)
+    services.per_visitor, services.total = 1, 1
     monkeypatch.setattr(api, "BUSY_WAIT_S", 0.01)
-    services.lock.acquire()
-    try:
-        with TestClient(api.create_app(services)) as client:
+    with TestClient(api.create_app(services)) as client:
+        services.lock.acquire()
+        try:
             events = sse(client.post("/v1/ask", json={"question": QUESTION}).text)
-    finally:
-        services.lock.release()
+        finally:
+            services.lock.release()
+        again = sse(client.post("/v1/ask", json={"question": QUESTION}).text)
 
     assert [kind for kind, _ in events] == ["meta", "error", "done"]
     assert "busy" in events[1][1]["error"]
+    assert [kind for kind, _ in again][-2:] == ["response", "done"]  # its quota came back
 
 
 def test_feedback_is_kept(tmp_path: Path) -> None:

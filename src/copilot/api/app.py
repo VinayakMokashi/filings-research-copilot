@@ -23,16 +23,18 @@
 
 Every response carries an `X-Request-ID`: the caller's, when it sends a valid one, or a new
 one. One copilot run happens at a time in a process (see `copilot.api.services`); a
-question that waits more than two minutes for its turn gets a busy error instead.
+question that waits more than two minutes for its turn gets a busy error instead. It
+waits without holding a worker thread, and its run happens in a thread of its own that
+stops once the request ends, however it ends (`copilot.api.runs`).
 
 Guardrails (step 6.2): a question counts against daily quotas, per visitor and in total,
 and one over either gets a 429 with `Retry-After` before any model call
-(`copilot.api.quotas`), unless it repeats a question an anonymous caller asked in a
-new conversation, which gets the stored answer with no run and no quota
-(`copilot.api.cache`); briefs are stored apart from answers, so the same words asked as a
-question and as a brief never share a reply. A caller who gives no `user_id` is
-anonymous: nothing is noted about them, so one visitor's notes never shape another's
-answers.
+(`copilot.api.quotas`); a question that never gets its turn is given back. A question
+that repeats one an anonymous caller asked in a new conversation gets the stored answer
+with no run and no quota (`copilot.api.cache`); briefs are stored apart from answers, so
+the same words asked as a question and as a brief never share a reply. A caller who
+gives no `user_id` is anonymous: nothing is noted about them, so one visitor's notes
+never shape another's answers.
 
 The API remembers the newest exchanges it served (`copilot.api.exchanges`), so a rating or
 a second answer can find the answer it is about. With the answer bandit on (step 9.3,
@@ -46,11 +48,14 @@ from __future__ import annotations
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator, Iterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from functools import partial
 from typing import Annotated, Any
 
+import anyio
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
@@ -65,6 +70,7 @@ from copilot.answer.bandit import FIXED
 from copilot.api.cache import Cached, age_seconds, reusable
 from copilot.api.exchanges import exchange_record
 from copilot.api.quotas import seconds_until_reset, visitor_key
+from copilot.api.runs import Run, wait_for_turn
 from copilot.api.schemas import (
     AskRequest,
     ClickRequest,
@@ -154,11 +160,12 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
             429: {"description": "A daily quota is used up; see Retry-After."},
         },
     )
-    def ask(
-        body: AskRequest, request: Request, cached: Annotated[Cached | None, Depends(admit)]
-    ) -> Iterator[ServerSentEvent]:
+    async def ask(
+        body: AskRequest, request: Request, admitted: Annotated[Admission, Depends(admit)]
+    ) -> AsyncIterator[ServerSentEvent]:
         """Answer one question, streaming the graph's events as server-sent events."""
-        yield from _run(body, request, cached, key=body.question)
+        async for event in _run(body, request, admitted, key=body.question):
+            yield event
 
     @app.post(
         "/v1/brief",
@@ -166,13 +173,15 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
         tags=["copilot"],
         responses={429: {"description": "A daily quota is used up; see Retry-After."}},
     )
-    def brief(
+    async def brief(
         body: AskRequest,
         request: Request,
-        cached: Annotated[Cached | None, Depends(admit_brief)],
-    ) -> Iterator[ServerSentEvent]:
+        admitted: Annotated[Admission, Depends(admit_brief)],
+    ) -> AsyncIterator[ServerSentEvent]:
         """Write a research brief for the request in `question`, streaming the crew's steps."""
-        yield from _run(body, request, cached, key=BRIEF_KEY + body.question, route="brief")
+        key = BRIEF_KEY + body.question
+        async for event in _run(body, request, admitted, key=key, route="brief"):
+            yield event
 
     @app.post("/v1/feedback", status_code=201, tags=["copilot"])
     def feedback(body: FeedbackRequest, request: Request) -> FeedbackReceipt:
@@ -260,45 +269,80 @@ def _services(request: Request) -> Services:
     return services
 
 
-def admit(request: Request, body: AskRequest) -> Cached | None:
+@dataclass
+class Admission:
+    """What `admit` let a request in with: a stored reply to serve, or the visitor and day
+    its question was counted on; and the run it starts, once it gets its turn."""
+
+    cached: Cached | None = None
+    counted: tuple[str, date] | None = None
+    run: Run[ServerSentEvent] | None = None
+
+
+async def admit(request: Request, body: AskRequest) -> AsyncIterator[Admission]:
     """A stored answer to a repeated question, which costs no quota; otherwise the question
     is counted against today's quotas, or refused with a 429.
 
     It takes the validated body, so a malformed request is refused first and counts for
-    nothing.
+    nothing. When the request ends, however it ends (an answer, a busy reply, a visitor
+    who hung up), its run is stopped, and a question that never got its turn is given back.
     """
-    return _admit(request, body, body.question)
+    async with _admission(request, body, body.question) as admitted:
+        yield admitted
 
 
-def admit_brief(request: Request, body: AskRequest) -> Cached | None:
+async def admit_brief(request: Request, body: AskRequest) -> AsyncIterator[Admission]:
     """As `admit`, for a brief: its stored reply is kept apart from answers, and a brief is
     never written again from an earlier answer."""
     if body.retry_of is not None:
         raise HTTPException(status_code=422, detail="Ask for the brief again instead.")
-    return _admit(request, body, BRIEF_KEY + body.question)
+    async with _admission(request, body, BRIEF_KEY + body.question) as admitted:
+        yield admitted
 
 
-def _admit(request: Request, body: AskRequest, key: str) -> Cached | None:
+@asynccontextmanager
+async def _admission(request: Request, body: AskRequest, key: str) -> AsyncIterator[Admission]:
     services = _services(request)
+    admitted = await anyio.to_thread.run_sync(_admit, services, request, body, key)
+    try:
+        yield admitted
+    finally:
+        if admitted.run is not None:
+            admitted.run.stop()  # at its next event, if the reader went before its end
+        else:
+            await _give_back(services, admitted)
+
+
+def _admit(services: Services, request: Request, body: AskRequest, key: str) -> Admission:
     if body.retry_of is not None and services.exchanges.get(body.retry_of) is None:
         raise HTTPException(status_code=404, detail=GONE)
     now = datetime.now(UTC)
     if services.cache is not None and cacheable(body):
         stored = services.cache.get(key, now)
         if stored is not None:
-            return stored
-    take_quota(services, request, now)
-    return None
+            return Admission(cached=stored)
+    return Admission(counted=take_quota(services, request, now))
 
 
-def _run(
+async def _give_back(services: Services, admitted: Admission) -> None:
+    """Give a question that never got its turn back to the quotas, once."""
+    counted, admitted.counted = admitted.counted, None
+    if counted is None:
+        return
+    try:
+        await anyio.to_thread.run_sync(services.quotas.refund, *counted)
+    except Exception:  # the visitor keeps one question fewer today
+        log.exception("api.refund_failed")
+
+
+async def _run(
     body: AskRequest,
     request: Request,
-    cached: Cached | None,
+    admitted: Admission,
     *,
     key: str,
     route: Route | None = None,
-) -> Iterator[ServerSentEvent]:
+) -> AsyncIterator[ServerSentEvent]:
     """One run's stream: `meta`, a stored reply or the graph's events, then `done`.
 
     A second answer (`retry_of`) answers the first one's question as read, on its route,
@@ -316,23 +360,28 @@ def _run(
     user_id = body.user_id or f"{ANONYMOUS}{thread_id}"
     ids = {"request_id": request_id, "thread_id": thread_id}
     yield ServerSentEvent(event="meta", data=ids)
-    if cached is not None:
-        yield from _replay(services, question, cached, thread_id)
-        _keep(services, request_id, thread_id, stored_response(cached, thread_id), {}, [], canary)
+    if admitted.cached is not None:
+        async for event in _replay(services, question, admitted.cached, thread_id):
+            yield event
+        stored = stored_response(admitted.cached, thread_id)
+        _keep(services, request_id, thread_id, stored, {}, [], canary)
         yield ServerSentEvent(event="done", data=ids)
         return
-    if not services.lock.acquire(timeout=BUSY_WAIT_S):
+    if not await wait_for_turn(services.lock, BUSY_WAIT_S):
+        await _give_back(services, admitted)
         busy = "The copilot is busy with another question; try again shortly."
         yield ServerSentEvent(event="error", data={"error": busy})
         yield ServerSentEvent(event="done", data=ids)
         return
     seen: dict[str, Any] = {}
+    steps = partial(_steps, services, question, thread_id, user_id, request_id, seen, route, avoid)
+    admitted.run = run = Run(services.lock, steps)
+    run.start()  # its thread holds the lock from here, and releases it when the run stops
     try:
-        yield from _events(services, question, thread_id, user_id, request_id, seen, route, avoid)
-        if "response" in seen:
-            seen["details"] = _details(services, thread_id)
+        async for event in run.events():
+            yield event
     finally:
-        services.lock.release()
+        run.stop()
     response = seen.get("response")
     if response:
         exchange = _keep(
@@ -340,14 +389,14 @@ def _run(
             request_id,
             thread_id,
             response,
-            seen["details"],
+            seen.get("details", {}),
             seen.get("usage", []),
             canary,
             body.retry_of,
         )
         if services.cache is not None and cacheable(body) and reusable(response):
-            services.cache.put(key, response, datetime.now(UTC))
-        reward = _reward(services, exchange)
+            await anyio.to_thread.run_sync(services.cache.put, key, response, datetime.now(UTC))
+        reward = await anyio.to_thread.run_sync(_reward, services, exchange)
         if reward is not None:
             yield ServerSentEvent(event="event", data=reward)
     yield ServerSentEvent(event="done", data=ids)
@@ -404,11 +453,11 @@ def _reward(services: Services, exchange: dict[str, Any]) -> dict[str, Any] | No
         return None
 
 
-def take_quota(services: Services, request: Request, now: datetime) -> None:
-    """Count the question against today's quotas, or refuse it with a 429."""
-    verdict = services.quotas.take(
-        visitor_key(request), now.date(), services.per_visitor, services.total
-    )
+def take_quota(services: Services, request: Request, now: datetime) -> tuple[str, date]:
+    """Count the question against today's quotas, or refuse it with a 429; the visitor and
+    the day it was counted on."""
+    visitor, day = visitor_key(request), now.date()
+    verdict = services.quotas.take(visitor, day, services.per_visitor, services.total)
     if not verdict.allowed:
         whose = "your" if verdict.over == "visitor" else "everyone's"
         raise HTTPException(
@@ -416,6 +465,7 @@ def take_quota(services: Services, request: Request, now: datetime) -> None:
             detail=f"Today's quota of questions ({whose}) is used up; it resets at midnight UTC.",
             headers={"Retry-After": str(seconds_until_reset(now))},
         )
+    return visitor, day
 
 
 def stored_response(cached: Cached, thread_id: str) -> dict[str, Any]:
@@ -423,9 +473,9 @@ def stored_response(cached: Cached, thread_id: str) -> dict[str, Any]:
     return cached.response | {"type": "response", "thread": thread_id, "turn": 1, "cached": True}
 
 
-def _replay(
+async def _replay(
     services: Services, question: str, cached: Cached, thread_id: str
-) -> Iterator[ServerSentEvent]:
+) -> AsyncIterator[ServerSentEvent]:
     """A stored answer as events, added to the conversation so a follow-up can build on it."""
     now = datetime.now(UTC)
     hit = {"type": "event", "event": "cache", "question": cached.question}
@@ -438,10 +488,27 @@ def _replay(
         "answer": str(stored.get("text", "")),
     }
     try:
-        services.copilot.record(thread_id, turn)
+        await anyio.to_thread.run_sync(services.copilot.record, thread_id, turn)
     except Exception:
         log.exception("api.record_failed", thread=thread_id)
     yield ServerSentEvent(event="response", data=stored_response(cached, thread_id), id="2")
+
+
+def _steps(
+    services: Services,
+    question: str,
+    thread_id: str,
+    user_id: str,
+    request_id: str,
+    seen: dict[str, Any],
+    route: Route | None = None,
+    avoid_arm: str | None = None,
+) -> Generator[ServerSentEvent]:
+    """What a run does while it holds the lock: the graph's events, then, once a response
+    has come, the run's details, left in `seen` under `details`."""
+    yield from _events(services, question, thread_id, user_id, request_id, seen, route, avoid_arm)
+    if "response" in seen:
+        seen["details"] = _details(services, thread_id)
 
 
 def _events(
@@ -453,13 +520,15 @@ def _events(
     seen: dict[str, Any],
     route: Route | None = None,
     avoid_arm: str | None = None,
-) -> Iterator[ServerSentEvent]:
+) -> Generator[ServerSentEvent]:
     """The run's events as server-sent events; a failure ends the stream with an error.
 
     The response, when one comes, is also left in `seen` under `response`, and the nodes'
-    usage events under `usage`.
+    usage events under `usage`. Closing this closes the graph's stream at once, which
+    stops the run.
     """
     sent_error = False
+    events: Iterator[dict[str, Any]] = iter(())
     try:
         events = services.copilot.stream(
             question, thread_id=thread_id, user_id=user_id, route=route, avoid_arm=avoid_arm
@@ -475,3 +544,7 @@ def _events(
         log.exception("api.ask_failed", request_id=request_id, thread=thread_id)
         if not sent_error:  # the runner sends its own error event when the graph fails
             yield ServerSentEvent(event="error", data={"error": "The copilot failed."})
+    finally:
+        close = getattr(events, "close", None)
+        if close is not None:
+            close()
