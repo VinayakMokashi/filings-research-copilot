@@ -12,6 +12,9 @@ Usage:
 With --history (the `canary` folder of a copy of the eval-history branch), the day also
 carries the drift checks of `copilot.eval.drift`: latency and retrieval similarity on the
 live API, over the earlier days and itself.
+
+The day's `api_commit` is the commit the live API runs, from its /health; `commit` is the
+checkout that asked, which says nothing about the code that answered.
 """
 
 from __future__ import annotations
@@ -28,6 +31,18 @@ import httpx
 from copilot.eval.canary import PER_DAY, ask, doc_questions, failed, summary, todays
 from copilot.eval.drift import canary_drift
 from copilot.eval.routing import load_queries
+
+
+def live_commit(http: httpx.Client) -> str | None:
+    """The commit the live API's image was built from, as its /health says; None when it
+    can't be read, which never costs the day its metrics."""
+    try:
+        reply = http.get("/health")
+        reply.raise_for_status()
+        found = reply.json().get("commit")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    return found if isinstance(found, str) else None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -55,11 +70,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"faithful={row.get('faithful')} {row['seconds']} s"
                 + (f" error={row['error']}" if row["error"] else "")
             )
+        # Asked after the questions, so a cold start still falls on the first of them, as
+        # it did before, and the days' latencies stay comparable
+        api_commit = live_commit(http)
     day_summary = {
         "date": day.isoformat(),
         "started": started.isoformat(timespec="seconds"),
         "finished": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": os.environ.get("GITHUB_SHA", ""),
+        "api_commit": api_commit,
         "summary": summary(rows),
     }
     if args.history is not None:
