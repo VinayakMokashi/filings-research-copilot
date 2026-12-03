@@ -2,9 +2,9 @@
 
 Every call names a role (`strong`, `fast` or `small`) rather than a model. The gateway
 maps roles to LiteLLM model ids from settings, retries transient failures, walks the
-fallback chain, and reports tokens, cost and latency for each call. With a run's spending
-cap set (`FRC_LLM_BUDGET_USD`), it counts each call's cost and refuses calls once the cap
-is reached (`copilot.llm.budget`).
+fallback chain (none while the capped paid fallback is on), and reports tokens, cost and
+latency for each call. With a run's spending cap set (`FRC_LLM_BUDGET_USD`), it counts each
+call's cost and refuses calls once the cap is reached (`copilot.llm.budget`).
 """
 
 from __future__ import annotations
@@ -97,8 +97,23 @@ def paid_settings(settings: Settings) -> Settings:
     )
 
 
+def fallback_chain(settings: Settings) -> list[str]:
+    """The models LiteLLM falls back to when a role's model fails (`FRC_LLM_FALLBACK_MODELS`).
+
+    None while the capped paid fallback is on (ADR-0033): the chain would answer a refused
+    call before that fallback saw it, so a paid reply would get past the daily cap uncounted.
+    Without the chain, every paid reply comes through the capped fallback, which counts it
+    and refuses it once the day's cap is reached.
+    """
+    if settings.llm_paid_daily_usd and settings.fallback_models:
+        log.warning("llm.fallback_chain.ignored", models=settings.fallback_models)
+        return []
+    return settings.fallback_models
+
+
 def build_router(settings: Settings) -> Router:
-    """A LiteLLM router with one deployment per role plus the shared fallback chain."""
+    """A LiteLLM router with one deployment per role plus the shared fallback chain, if any
+    (`fallback_chain`)."""
 
     def deployment(name: str, model: str) -> dict[str, Any]:
         params: dict[str, Any] = {"model": model, **model_params(model)}
@@ -110,7 +125,7 @@ def build_router(settings: Settings) -> Router:
     roles = role_models(settings)
     model_list = [deployment(role, model) for role, model in roles.items()]
     fallback_names: list[str] = []
-    for index, model in enumerate(settings.fallback_models, start=1):
+    for index, model in enumerate(fallback_chain(settings), start=1):
         name = f"fallback-{index}"
         model_list.append(deployment(name, model))
         fallback_names.append(name)

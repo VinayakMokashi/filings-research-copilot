@@ -23,7 +23,7 @@ from copilot.llm.fallback import (
     MemorySpend,
     SpendingClient,
 )
-from copilot.llm.gateway import build_router, paid_settings
+from copilot.llm.gateway import MODEL_PARAMS, build_router, paid_settings
 
 DAY = date(2026, 11, 2)
 REFUSED = LLMError("The fast model call failed: RateLimitError", rate_limited=True)
@@ -182,6 +182,54 @@ def test_async_calls_fall_back_the_same_way() -> None:
     assert (paid_reply.model, paid_reply.fallback_used) == ("cerebras/m", True)
     assert (own_reply.model, own_reply.fallback_used) == ("groq/m", False)
     assert spend.spent(DAY) == pytest.approx(0.003)
+
+
+# --- With LiteLLM's own fallback chain set too ------------------------------------------------
+
+GROQ_STRONG, CEREBRAS = "groq/openai/gpt-oss-120b", "cerebras/gpt-oss-120b"
+
+
+def chain_set(monkeypatch: pytest.MonkeyPatch, spend: MemorySpend) -> CappedFallback:
+    """The API's clients with `FRC_LLM_FALLBACK_MODELS` set as well: Groq refuses every call
+    for quota reasons, and Cerebras answers whichever way it is asked."""
+    monkeypatch.setitem(MODEL_PARAMS, GROQ_STRONG, {"mock_response": "litellm.RateLimitError"})
+    monkeypatch.setitem(MODEL_PARAMS, CEREBRAS, {"mock_response": "from Cerebras"})
+    settings = Settings(
+        _env_file=None,
+        groq_api_key=SecretStr("test-groq-key"),
+        cerebras_api_key=SecretStr("test-cerebras-key"),
+        llm_paid_daily_usd=0.5,
+        llm_fallback_models=CEREBRAS,
+    )
+    paid = LLMGateway(paid_settings(settings))
+    return CappedFallback(LLMGateway(settings), paid, spend, 0.5, today=lambda: DAY)
+
+
+def test_with_a_chain_set_a_paid_reply_still_counts_against_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spend = MemorySpend()
+
+    response = chain_set(monkeypatch, spend).complete([user("hi")], role="strong")
+
+    assert (response.text, response.fallback_used) == ("from Cerebras", True)
+    assert spend.spent(DAY) > 0
+
+
+def test_with_a_chain_set_the_cap_still_refuses_paid_replies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spend = MemorySpend()
+    spend.add(DAY, 0.5)
+    client = chain_set(monkeypatch, spend)
+
+    with pytest.raises(LLMError) as info:
+        client.complete([user("hi")], role="strong")
+    with pytest.raises(LLMError):
+        asyncio.run(client.acomplete([user("hi")], role="strong"))
+
+    assert info.value.rate_limited
+    assert spend.spent(DAY) == 0.5
 
 
 # --- Where it is wired in ----------------------------------------------------------------
