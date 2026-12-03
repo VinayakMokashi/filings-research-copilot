@@ -310,15 +310,18 @@ def build_services(settings: Settings) -> Iterator[Services]:
     with ExitStack() as stack:
         spend: SpendStore | None = None
         client: Firestore | None = None
+
+        def connect() -> psycopg.Connection[Any]:
+            """A connection for one store alone: a statement from another store's thread
+            must never land inside the quota store's transaction."""
+            return stack.enter_context(psycopg.connect(settings.database_url, autocommit=True))
+
         if settings.api_state == "postgres":
             checkpointer = stack.enter_context(postgres_checkpointer(settings))
             store = stack.enter_context(postgres_store(settings))
-            connection = stack.enter_context(
-                psycopg.connect(settings.database_url, autocommit=True)
-            )
-            feedback: FeedbackStore = PostgresFeedback(connection)
-            preferences: PreferenceStore = PostgresPreferences(connection)
-            quotas: QuotaStore = PostgresQuotas(connection)
+            feedback: FeedbackStore = PostgresFeedback(connect())
+            preferences: PreferenceStore = PostgresPreferences(connect())
+            quotas: QuotaStore = PostgresQuotas(connect())
         elif settings.api_state == "firestore":
             client = firestore_client()
             checkpointer, store = None, None
@@ -334,7 +337,7 @@ def build_services(settings: Settings) -> Iterator[Services]:
         if settings.api_cache_days > 0:
             ttl = timedelta(days=settings.api_cache_days)
             if settings.api_state == "postgres":
-                cache = PostgresCache(connection, ttl)
+                cache = PostgresCache(connect(), ttl)
             elif client is not None:  # Firestore
                 cache = FirestoreCache(client, ttl)
             else:
