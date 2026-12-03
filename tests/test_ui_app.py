@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+from streamlit.runtime.scriptrunner import get_script_run_ctx
 from streamlit.testing.v1 import AppTest
 
 from copilot.api.client import CopilotClient, Event
@@ -249,6 +250,90 @@ def test_a_changed_rating_is_kept_and_offers_another_answer(
     assert not app.exception
     assert sent == [("t1", 1, "up", "r1"), ("t1", 1, "down", "r1")]  # each kept once
     assert app.button(key="retry-1").label == "Try another answer"
+
+
+def cut_short() -> None:
+    """Cut the page's run short at its next element, as a click (a rerun) or a page switch
+    does while an answer streams."""
+    ctx = get_script_run_ctx()
+    assert ctx is not None
+    assert ctx.script_requests is not None
+    ctx.script_requests.request_stop()
+
+
+def test_an_answer_cut_short_is_read_on_and_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    def ask(
+        self: CopilotClient,
+        question: str,
+        thread_id: str | None = None,
+        *,
+        brief: bool = False,
+        retry_of: str | None = None,
+    ) -> Iterator[Event]:
+        asked.append(question)
+        yield Event("meta", {"request_id": "r1", "thread_id": "t1"})
+        yield Event("start", {"node": "route"})
+        cut_short()  # while the doc agent works
+        yield Event("start", {"node": "doc"})
+        yield Event("response", DOC_ANSWER)
+        yield Event("done", {})
+
+    monkeypatch.setattr(CopilotClient, "ask", ask)
+    monkeypatch.setattr(CopilotClient, "ready", lambda self: {"ready": True, "checks": {}})
+
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.chat_input[0].set_value("What risks does Netflix name?").run()
+
+    # The question stays on the page, and the inputs wait for its answer
+    assert "What risks does Netflix name?" in [element.value for element in app.markdown]
+    assert app.chat_input[0].disabled
+    assert all(button.disabled for button in app.sidebar.button)
+    app.run()  # the next run reads on
+
+    assert not app.exception
+    assert asked == ["What risks does Netflix name?"]  # asked once
+    assert str(DOC_ANSWER["text"]) in [element.value for element in app.markdown]
+    assert app.session_state["thread"] == "t1"
+    assert not app.chat_input[0].disabled
+
+
+def test_a_second_answer_cut_short_is_read_on_and_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    def ask(
+        self: CopilotClient,
+        question: str,
+        thread_id: str | None = None,
+        *,
+        brief: bool = False,
+        retry_of: str | None = None,
+    ) -> Iterator[Event]:
+        if retry_of is None:
+            yield Event("meta", {"request_id": "r1", "thread_id": "t1"})
+            yield Event("response", DOC_ANSWER)
+            return
+        yield Event("meta", {"request_id": "r2", "thread_id": "t9"})  # a thread of its own
+        cut_short()
+        yield Event("start", {"node": "doc"})
+        yield Event("response", SECOND)
+
+    monkeypatch.setattr(CopilotClient, "ask", ask)
+    monkeypatch.setattr(CopilotClient, "feedback", lambda self, *args: True)
+    monkeypatch.setattr(CopilotClient, "ready", lambda self: {"ready": True, "checks": {}})
+
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.chat_input[0].set_value("What risks does Netflix name?").run()
+    app.feedback[0].set_value(0).run()
+    app.button(key="retry-1").click().run()
+
+    assert app.button(key="retry-1").disabled
+    assert app.feedback[0].disabled
+    app.run()
+
+    assert not app.exception
+    assert str(SECOND["text"]) in [element.value for element in app.markdown]
+    assert app.radio(key="pick-1")  # the pick is offered
+    assert app.session_state["thread"] == "t1"  # the conversation keeps its own thread
 
 
 def test_a_data_answer_offers_no_second_answer(monkeypatch: pytest.MonkeyPatch) -> None:
