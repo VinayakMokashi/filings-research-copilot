@@ -75,21 +75,28 @@ Return only a JSON object: {{"verdict": "correct" or "incorrect", "reason": "one
 sentence"}}."""
 
 _CITATIONS = re.compile(r"\s*\[\d+(?:\s*,\s*\d+)*\]")
-# A figure: digits with optional thousands separators and decimals, then an optional "x"
-# (times) and percent sign. Not part of a word or a short year, so "FY2022", "Q3", "3M"
-# and "Jun'23" hold no figures.
+# A figure: digits with optional thousands separators and decimals, read whole (so "$1.5B"
+# is 1.5, never 1), then an optional scale ("B", "bn", "M"), "x" (times) and percent sign.
+# Not part of a word, a short year or a name such as "S-1" or "COVID-19", and not a form's
+# number ("10-K"): so "FY2022", "Q3", "Jun'23" and "8-K" hold no figures, nor does "3M",
+# since a whole number takes a scale only after a currency sign ("$15B").
 _FIGURE = re.compile(
-    r"(?<![\w.'\N{RIGHT SINGLE QUOTATION MARK}])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
-    r"(?:x\b)?(?!\w)(?:\s*(%|percent\b))?"
+    r"(?<![\w.'\N{RIGHT SINGLE QUOTATION MARK}])(?<![A-Za-z]-)"
+    r"(?>((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?))(bn|mn|mm|MM|tn|[KkMmBT])?(?:[xX]\b)?"
+    r"(?!\w)(?!-[A-Z])(?:\s*(%|percent\b))?"
 )
-# A figure is negative after a minus sign ("-1.5%", "-$45", "$-45") or between accounting
-# brackets ("(1,234)", "$(12.3)", "(0.5)%"). A minus counts at the start or after a space,
-# a bracket, a colon or a quote: after a digit, a word or a percent sign it is a hyphen or
-# a dash, as in "2017-2018" and "5%-6%".
-_SIGN = re.compile(
-    r"(?:^|(?<=[\s(\[:\"\N{LEFT DOUBLE QUOTATION MARK}]))[$\N{EURO SIGN}\N{POUND SIGN}]?"
-    r"([-\N{MINUS SIGN}\N{EN DASH}(])[$\N{EURO SIGN}\N{POUND SIGN}]?\Z"
+# A number after these words points into a filing ("Note 12", "page 45"): no figure.
+_POINTER = re.compile(r"\b(?:Form|Note|[Pp]age|Item|Section|Exhibit)s?\s+\Z")
+# Before a figure's digits: a currency sign; or a minus sign ("-1.5%", "-$45", "$-45") or an
+# accounting bracket ("(1,234)", "$(12.3)", "(0.5)%"), which make it negative. A minus
+# counts at the start or after a space, a bracket, a colon or a quote: after a digit, a word
+# or a percent sign it is a hyphen or a dash, as in "2017-2018" and "5%-6%".
+_PREFIX = re.compile(
+    r"(?:(?:^|(?<=[\s(\[:\"\N{LEFT DOUBLE QUOTATION MARK}]))[$\N{EURO SIGN}\N{POUND SIGN}]?"
+    r"([-\N{MINUS SIGN}\N{EN DASH}(])[$\N{EURO SIGN}\N{POUND SIGN}]?"
+    r"|[$\N{EURO SIGN}\N{POUND SIGN}])\Z"
 )
+_CURRENCY = frozenset("$\N{EURO SIGN}\N{POUND SIGN}")
 _CLOSE = re.compile(r"\)(\s*%)?")
 MAX_FIGURES = 6
 # Each power of a thousand between a billionth and a billion: units, thousands, millions.
@@ -134,21 +141,28 @@ def strip_citations(text: str) -> str:
 
 def figures(text: str) -> list[Figure]:
     """The figures in `text` with their signs, leaving out bare years (1990 to 2035) such as
-    "in 2022" or "(2020)"."""
+    "in 2022" or "(2020)", and the numbers of forms, notes and pages."""
     found = []
     for match in _FIGURE.finditer(text):
-        digits, percent = match.group(1), bool(match.group(2))
+        digits, scale, percent = match.group(1), match.group(2), bool(match.group(3))
         value = float(digits.replace(",", ""))
-        if not percent and digits.isdigit() and 1990 <= value <= 2035:
+        if not (percent or scale) and digits.isdigit() and 1990 <= value <= 2035:
             continue
+        start = match.start()
+        if _POINTER.search(text, max(0, start - 16), start):
+            continue
+        prefix = _PREFIX.search(text, max(0, start - 3), start)
+        currency = prefix is not None and not _CURRENCY.isdisjoint(prefix.group())
+        if scale and digits.isdigit() and not currency:
+            continue  # "3M" names a company; "$3M" is three million
+        sign = prefix.group(1) if prefix is not None else None
         written = match.group(0)
-        sign = _SIGN.search(text, max(0, match.start() - 3), match.start())
-        if sign is not None and sign.group(1) == "(":
+        if sign == "(":
             if close := _CLOSE.match(text, match.end()):
                 written, value = f"({written}{close.group(0)}", -value
                 percent = percent or bool(close.group(1))
         elif sign is not None:
-            written, value = f"{sign.group(1)}{written}", -value
+            written, value = f"{sign}{written}", -value
         found.append(Figure(written, value, percent))
     return found
 
