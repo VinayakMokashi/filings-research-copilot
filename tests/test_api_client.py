@@ -70,6 +70,17 @@ def test_refusals_and_outages_become_one_error_event() -> None:
     assert "can't be reached" in unreachable.data["error"]
 
 
+def test_a_429_from_in_front_of_the_api_says_busy_not_quota() -> None:
+    bare = httpx.MockTransport(lambda r: httpx.Response(429, text="Rate exceeded."))
+    other_json = httpx.MockTransport(lambda r: httpx.Response(429, json=["rate", "exceeded"]))
+
+    for transport in (bare, other_json):
+        (refused,) = list(client(transport).ask("What was 3M's capex?"))
+        assert refused.kind == "error"
+        assert "busy" in refused.data["error"]
+        assert "quota" not in refused.data["error"]
+
+
 def test_a_stream_gets_a_time_limit_in_all_and_between_two_lines(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
