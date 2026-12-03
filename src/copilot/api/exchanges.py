@@ -77,6 +77,7 @@ def exchange_record(
         "standalone": response.get("standalone") or response.get("question", ""),
         "route": response.get("route", ""),
         "kind": result.get("kind"),
+        "path": result.get("path"),  # a hybrid answer's, which names the prompt that wrote it
         "text": response.get("text", ""),
         "answered": bool(response.get("answered")),
         "citations": list(response.get("citations") or []),

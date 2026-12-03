@@ -122,6 +122,23 @@ def test_an_answer_from_the_cache_keeps_what_its_response_says() -> None:
     assert by_an_arm["arm"] == "fast"
 
 
+def test_a_hybrid_exchange_keeps_the_path_whose_prompt_wrote_it() -> None:
+    hybrid = exchange_record(
+        request_id="r6",
+        thread_id="t9",
+        response=RESPONSE | {"route": "hybrid"},
+        details={"result": {"kind": "hybrid", "path": "split", "answer": {}}},
+        events=[],
+        now=NOW,
+    )
+    stored = exchange_record(
+        request_id="r7", thread_id="t9", response=RESPONSE, details={}, events=[], now=NOW
+    )
+
+    assert hybrid["path"] == "split"
+    assert stored["path"] is None
+
+
 def test_the_log_keeps_the_newest_exchanges_and_counts_a_claim_once() -> None:
     log = ExchangeLog(size=2)
     for number in (1, 2, 3):
