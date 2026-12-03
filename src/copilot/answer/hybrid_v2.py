@@ -154,9 +154,9 @@ class HybridAgentV2:
         self.data = data
         self.budget = budget
 
-    def answer(self, question: str) -> HybridAnswer:
+    def answer(self, question: str, avoid: str | None = None) -> HybridAnswer:
         if one_filing(question, self.doc) is not None:
-            alone = self.doc.answer(question)
+            alone = self.doc.answer(question, avoid=avoid)
             return HybridAnswer(
                 alone.answer,
                 None,

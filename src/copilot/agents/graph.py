@@ -187,7 +187,7 @@ class Components:
     router: Router
     doc: DocAnswerer
     data: DataAsker
-    hybrid: HybridAnswerer
+    hybrid: Hybrid
     matcher: CompanyMatcher
     chat: LLMClient
     companies: Sequence[str] = ()  # the companies whose reported figures the database holds
@@ -201,6 +201,13 @@ class Components:
     notes: LLMClient | None = None
     store: BaseStore | None = None
     brief: BriefWriter | None = None
+
+
+class Hybrid(HybridAnswerer, Protocol):
+    """The hybrid as the hybrid node calls it: like the doc agent, it may be told the arm a
+    second answer to the same question mustn't be written with (`avoid`)."""
+
+    def answer(self, question: str, avoid: str | None = None) -> HybridAnswer: ...
 
 
 BRIEF_REPLY = (
@@ -679,8 +686,9 @@ def build_graph(
         return {"result": {"kind": "data", "data": data_record(answer)}}
 
     def hybrid(state: CopilotState) -> dict[str, Any]:
+        avoid = state.get("avoid_arm") or None  # a second answer: not the first one's arm
         try:
-            found = parts.hybrid.answer(state["standalone"])
+            found = parts.hybrid.answer(state["standalone"], avoid=avoid)
         except LLMError as exc:
             return refused("hybrid", exc)
         record = answer_record(found.answer)
