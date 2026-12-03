@@ -33,7 +33,7 @@ Since Phase 5 the router has recognised requests for briefs, and until now it an
 |---|---|
 | `copilot.agents.brief` | The modules, the plan and its fallback, the writers, the critic, the merged sources, the editor, the Markdown |
 | `copilot.agents.graph` | The brief node runs the crew; a caller can ask for a route (`requested_route`) |
-| `copilot.api.app` | `POST /v1/brief`, the brief route asked for, cached apart from answers |
+| `copilot.api.app` | `POST /v1/brief`, the brief route asked for, stored under keys no question can have |
 | `copilot.eval.briefs` | The brief set, its rubrics and the rubric judge |
 | `scripts/run_briefs.py` (`poe run-briefs`) | Writes the set's briefs with the crew or one specialist, resumably, and grades them |
 

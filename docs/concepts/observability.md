@@ -42,7 +42,7 @@ The runner sends each event to a **sink**. In the API, a `Fanout` passes it to b
 | `response` | The root gets the question as input, the reply as output, and the route, whether it answered and the validator's verdict as metadata, then ends |
 | `error` | The root is marked as an error; open spans and the root end |
 
-**Explicit parents.** The API reads the run from a synchronous generator that FastAPI advances in a pool of threads, so one event may arrive on a different thread from the last. Tracing that relies on the current context would lose the parent between events; the tracer keeps each run's open spans and creates every observation from its parent object instead.
+**Explicit parents.** The API first read the run from a synchronous generator that FastAPI advanced in a pool of threads, so one event could arrive on a different thread from the last. Tracing that relies on the current context would lose the parent between events; the tracer keeps each run's open spans and creates every observation from its parent object instead. Since 3 December 2026 each run has a thread of its own (`copilot-run`), and the explicit parents still mean the trace never depends on which thread an event comes from.
 
 **Every trace closes.** A run that fails ends its spans as errors. A client that hangs up stops reading the stream, and the runner now records that as an error event, `Stopped: the caller stopped reading.`, so the tracer can close the trace instead of keeping it open.
 

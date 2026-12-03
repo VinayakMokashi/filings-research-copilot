@@ -10,7 +10,7 @@ Every answer passes through up to nine nodes and several model calls on three mo
 
 The graph already reports what Langfuse would need ([ADR-0018](0018-graph-design.md)): the runner turns LangGraph's stream into events (a start and a timed end for each node, the nodes' own events, among them a `usage` event with the tokens by model, and the response last), and the API writes them to a JSON-lines file. Two facts constrain how traces are built:
 
-- **Worker threads.** The API reads the run's events from a synchronous generator that FastAPI advances in its thread pool, so consecutive events can arrive on different threads. Tracing that relies on the current context (a `with` block, or a decorator) loses track of the parent span between events.
+- **Worker threads.** The API read the run's events from a synchronous generator that FastAPI advanced in its thread pool, so consecutive events could arrive on different threads. Tracing that relies on the current context (a `with` block, or a decorator) loses track of the parent span between events. (Since 3 December 2026 each run has a thread of its own, `copilot-run`, so a run's events come from one thread; the explicit parents stay, since they don't depend on it.)
 - **The free tier.** Langfuse's free plan includes 50,000 units a month, each trace, observation or score counting one; a question makes about twenty.
 
 ## Options considered
