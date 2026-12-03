@@ -33,10 +33,10 @@ flowchart LR
 - **The check** reuses the faithfulness judge from Phase 3 (`copilot.eval.faithfulness.check`): one call that splits the answer into sentences and asks whether each is supported by the sources it cites, with the calculator's expressions, so a computed figure counts when its inputs are on the cited pages. A sentence that cites nothing fails.
 - **Who checks.** The `small` role, gpt-oss-20b: a different model from the answer's writer (gpt-oss-120b, the `strong` role), and a different model from the evaluation's judge (Qwen3.8 27B). Checking with the evaluation's own judge would tune the copilot to its grader, and every gain it measured would be suspect.
 - **The revision** goes to the writer with its original rules (the doc agent's prompt, or the hybrid prompt for a split hybrid answer), the same numbered sources, its answer, and the failing sentences listed: correct each one from the sources or leave it out, and keep the rest.
-- **A labelled assessment** (version 2). A question that asks for a judgement needs one, and the pages seldom state it, so a revision may give it as one last sentence that begins "Assessment:" and cites the facts it rests on. The check doesn't fail the answer for that sentence, and trimming keeps it beside at least one verified sentence, never alone. The evaluation's faithfulness judge still grades it like any other sentence.
-- **A revision that refuses** is set aside (version 2): the answer stays as it was, and the next check trims it to its verified sentences.
-- **At most twice.** After two revisions that still fail, `trim` keeps the supported sentences. With none left, the answer becomes a refusal whose `missing` names what couldn't be verified. The response reports the check: whether it ran, whether the final answer passed, the number of revisions and any sentences cut.
-- **When the check can't run.** In the API, a checker whose quota is spent, or whose reply the provider refused as invalid JSON, lets the answer out unchecked: the response says `checked: false`, and the trace keeps why (`validate: quota` or `validate: unreadable`). Revising without a verdict would only spend another call on an answer nobody has faulted. An evaluation run is strict: it stops and resumes later, after the paced client has tried the call again.
+- **A labelled assessment** (version 2). A question that asks for a judgement needs one, and the pages seldom state it, so a revision may give it as one last sentence that begins "Assessment:" and cites the facts it rests on. The check doesn't fail the answer for that sentence, and trimming keeps it beside at least one verified sentence, never alone. The evaluation's faithfulness judge still grades it like any other sentence. An answer passes only when at least one sentence of fact is verified (`verified`): a supported assessment doesn't count, since an assessment alone answers nothing.
+- **A revision that refuses** is set aside (version 2), and so is a revision that isn't an answer, or one whose call failed: revise writes nothing new, and the answer is cut with the check already in hand, without being checked again. Only revisions written count in `revisions`.
+- **At most twice.** After two revisions that still fail, `trim` keeps the supported sentences of the draft whose check verified the most sentences of fact (the newer on a tie), so a revision that drops a verified sentence and fails again never costs the answer what an earlier draft had. With none left, the answer becomes a refusal whose `missing` names what couldn't be verified. The response reports the check: whether it ran, whether the final answer passed, the number of revisions written and any sentences cut.
+- **When the check can't run.** In the API, a check that gives no verdict lets the answer out unchecked: the checker's quota is spent, the provider refused its reply as invalid JSON, its reply is JSON that misses the check's form (`"supported": "partially"`), or its call failed in some other way, such as a timeout. The response says `checked: false`, and the trace keeps why (`validate: quota`, `validate: unreadable` or `validate: failed`). Revising without a verdict would only spend another call on an answer nobody has faulted. In the same way, an answer already written is never lost to a step after it: a failed revision ends the revising, and a failure while keeping notes about the user costs only the notes. An evaluation run is strict: it stops and resumes later, after the paced client has tried the call again.
 
 ## Where it lives in the code
 
@@ -45,9 +45,10 @@ flowchart LR
 | `copilot.agents.validator.check_answer` | The faithfulness check of one answer, on the `small` role |
 | `copilot.agents.validator.revise`, `revise_messages` | The writer's second try, with the failing sentences listed |
 | `copilot.agents.validator.trim` | The supported sentences and any labelled assessment, or a refusal |
-| `copilot.agents.validator.labelled`, `failing`, `passes` | Which sentences are the answer's own assessment; which fail; whether the answer passes |
+| `copilot.agents.validator.labelled`, `failing`, `verified`, `passes` | Which sentences are the answer's own assessment; which fail; how many sentences of fact hold; whether the answer passes |
 | `copilot.agents.validator.to_answer`, `verdict_record` | Answers and verdicts to and from the graph's JSON state |
 | `copilot.agents.graph` `validate`, `revise`, `after_validation` | The loop: a conditional edge to `revise` or `respond`, and back |
+| `copilot.agents.graph` `better`, `cut` | The failing draft to keep, the one that verified the most; the final cut, with the check in hand |
 | `scripts/validate_answers.py` (`poe validate-answers`) | The loop over a run's stored answers, kept as a new run for the judges |
 
 ## How we measured it
@@ -76,6 +77,9 @@ On the doc agent's 100 stored answers to FinanceBench dev questions, each run th
 - **A revision can trade a right sentence for a wrong one.** In one answer the model had worked out a margin itself, correctly, beside the calculator's result written as a fraction of one per cent; the revision dropped the unsupported sentence and kept the misformatted one. In the copilot's first end-to-end run, two revisions wrote margins of 33% and 39% as "0.33%" and "0.39%": a revision sees the answer's text, not how its first calculations were scaled, and wrote the placeholder without the factor of 100. The revision prompt now asks for every figure to be computed again, a percentage's expression multiplying by 100, and both came back right.
 - **Revisions need every source.** The graph's state first kept only the cited sources' text, which is all the check needs. A revision may need a page the first answer didn't cite, so answer records now keep every source with its text.
 - **The provider can refuse the checker's reply.** The check asks for JSON, and Groq validates such a reply itself. On the canary's first day an empty reply came back as an HTTP 400 (`json_validate_failed`) instead, and since nothing retries a 400, the whole answer failed after 50 seconds. A nightly run would hide such a slip: a strict run stops on any failed call and resumes where it stopped. Now the API lets the answer out unchecked, and batch work tries the call again. Since 3 December 2026 the API's client also tries such a refused reply once more, at once, before the answer goes out unchecked.
+- **A reply read as a verdict.** A checker reply that parsed as JSON but missed the check's form (`"supporting": null`) left a verdict with an error and every sentence unsupported, and the loop took it at its word: two revisions, then a correct answer cut to a refusal. Such a reply now counts as unreadable, so the answer goes out unchecked.
+- **A revision can make things worse.** Validate first cut only the latest revision, so one that dropped a verified sentence and failed again could end in a refusal, though the first draft had a sentence the check had verified. Each failing check now keeps its cut draft when it verified more facts than the one kept before.
+- **An assessment alone.** The pass rule and trim's refusal guard counted every supported sentence, an assessment among them. When the checker accepted "Assessment: the margin is healthy [1]." but rejected each fact it rests on, the facts were cut and the assessment went out alone. Both now count only sentences of fact.
 
 ## Review questions
 
@@ -83,6 +87,7 @@ On the doc agent's 100 stored answers to FinanceBench dev questions, each run th
 2. Why must the model that checks inside the loop differ from the model that grades the evaluation?
 3. What does the loop do with an answer that still fails after two revisions, and why not keep trying?
 4. Which answers does the validator not check, and why?
+5. Why keep the draft whose check verified the most facts, rather than the last revision?
 
 ## References
 

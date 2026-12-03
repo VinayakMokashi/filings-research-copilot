@@ -40,8 +40,8 @@ flowchart LR
 
 1. **rewrite** makes a follow-up standalone. It is a pass-through until step 5.5, and it clears what the previous turn left in the state.
 2. **understand** reads the companies, years, quarters and forms the question names, with the rules from [query understanding](query-understanding.md).
-3. **route** asks the router ([ADR-0017](../decisions/0017-routing.md)): the LLM router on the `strong` role decides, and the semantic router steps in only if that call fails. A conditional edge then picks the specialist.
-4. **The specialists.** The doc agent, the data agent (its answer written on the `strong` model) and the hybrid of the two answer with citations. A brief gets a note that briefs come later (Phase 7). Small talk gets a short reply on the `small` role, from a prompt that lists the companies covered. A decline gets a fixed reply, with no model call. **The handoff** (step 7.7): when the data agent declines, fails, or its query returns no rows, a conditional edge sends the question on to the doc agent, and the response records the handoff, since the filings' text holds much that the facts database doesn't.
+3. **route** asks the router ([ADR-0017](../decisions/0017-routing.md)): the LLM router on the `strong` role decides, and the semantic router steps in only if that call fails. A conditional edge then picks the specialist. A caller may ask for a route (`requested_route`), as `/v1/brief` does; the router still reads the request, and only its decline stands over the route asked for.
+4. **The specialists.** The doc agent, the data agent (its answer written on the `strong` model) and the hybrid of the two answer with citations. A brief gets a note that briefs come later (Phase 7). Small talk gets a short reply on the `small` role, from a prompt that says what is covered: the 84 filings the doc agent searches, from 32 companies, and the reported figures of 40 companies, those 32 and 8 whose filings it doesn't search. A decline gets a fixed reply, with no model call. **The handoff** (step 7.7): when the data agent declines, fails, or its query returns no rows, a conditional edge sends the question on to the doc agent, and the response records the handoff, since the filings' text holds much that the facts database doesn't.
 5. **synthesise** puts every result into one shape, the draft: the text, whether it answers, its citations and any SQL.
 6. **validate** will check the draft's claims against its sources (step 5.3); for now it passes the draft on.
 7. **respond** writes the reply and appends the turn to the history.
@@ -55,7 +55,7 @@ flowchart LR
 | Part | Becomes |
 |---|---|
 | A `tasks` start (`id`, `name`, `input`) | A `start` event for the node; the input is the whole state, so it isn't logged |
-| A `tasks` result (`id`, `name`, `error`) | An `end` event, with the milliseconds since the start and any error |
+| A `tasks` result (`id`, `name`, `error`) | An `end` event, with the milliseconds since the start and any error, as text: a model error's message, which the gateway has scrubbed of keys, or another error's type alone, since its message may hold a service's address |
 | A `custom` part, written by a node with `get_stream_writer()` | An `event`: the cues, the route and its reason, the answer's outline, model usage |
 
 The run's last event is the response. Every event carries the time, a run id, the thread and the turn, and `TraceWriter` appends them to `data/traces/<thread>.jsonl`. Until Langfuse arrives in Phase 6, those JSON lines are the trace, and every node appears in them with a start and an end.

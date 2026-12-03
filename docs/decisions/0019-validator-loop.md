@@ -28,7 +28,7 @@ The plan's step 5.3 asks for a claim-level check inside the graph, a retry with 
 1. **The `validate` node checks doc and hybrid answers** that answer the question; data answers (which cite their query as a whole), refusals, small talk and declines pass straight on.
 2. **The checker is the `small` role,** gpt-oss-20b, with the faithfulness check of Phase 3: each sentence against the sources it cites. It differs from the writer (gpt-oss-120b) and from the evaluation's judges (Qwen3.8 27B).
 3. **A failing answer goes back to its writer,** on the `strong` role with its own rules and sources and the failing sentences listed, at most twice.
-4. **After two failed revisions** the answer keeps its verified sentences; with none left, it becomes a refusal that says what couldn't be verified.
+4. **After two failed revisions** the answer keeps its verified sentences; with none left, it becomes a refusal that says what couldn't be verified. (Since 3 December 2026 they are the sentences of the draft whose check verified the most facts, and a revision that writes nothing new, a refusal or a failed call, ends the revising: the check already in hand cuts the answer, and only revisions written are counted.)
 5. **The response reports the check:** whether it ran, whether the final answer passed, the number of revisions and any sentences cut.
 
 ## Evidence
@@ -46,7 +46,7 @@ On the doc agent's 100 stored dev answers, run through the loop and graded by th
 - **Judgement questions lose their judgement** when it rests on general knowledge, a usual benchmark or an industry norm, rather than on the sources. The copilot's rules already forbid outside knowledge; the loop enforces them. Letting an answer give an assessment labelled as its own, apart from the cited facts, is an open question for a later phase.
 - **Checked is not certain:** the checker passed 10 of the 35 answers the judge found unfaithful.
 - **The graph's loop is an edge,** `validate` to `revise` and back ([ADR-0018](0018-graph-design.md)); the end-to-end evaluation (step 5.6) measures the copilot with it in place.
-- **A check that can't run** lets the answer out unchecked in the API, and the response says so (`checked: false`). That happens when the checker's quota is spent or, since 15 November, when Groq refuses its reply as invalid JSON, which once failed a whole answer on the live API. An evaluation run stops instead and resumes later, so it never counts an answer it didn't check.
+- **A check that can't run** lets the answer out unchecked in the API, and the response says so (`checked: false`). That happens when the checker's quota is spent or, since 15 November, when Groq refuses its reply as invalid JSON, which once failed a whole answer on the live API; and since 3 December 2026, when its reply is JSON that misses the check's form, or its call fails in any other way. An evaluation run stops instead and resumes later, so it never counts an answer it didn't check.
 
 ## References
 
