@@ -43,8 +43,14 @@ METRICS = ["agree", "labeller_correct", "judge_correct"]
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    """A judge's records, skipping a line cut short (a kill, a full disk)."""
+    records = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue  # blank, or cut short
+    return records
 
 
 def main(argv: list[str] | None = None) -> int:

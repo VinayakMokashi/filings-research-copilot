@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -55,6 +56,18 @@ def read_answers(path: Path) -> dict[str, dict[str, Any]]:
             continue  # a line cut short by a kill; the answer is validated again
         records[record["id"]] = record
     return records
+
+
+def end_cut_line(path: Path) -> None:
+    """End a last line cut short, so the next record starts a line of its own instead of
+    joining the fragment (and being lost with it)."""
+    if not path.exists() or not path.stat().st_size:
+        return
+    with path.open("rb+") as file:
+        file.seek(-1, os.SEEK_END)
+        if file.read(1) != b"\n":
+            file.seek(0, os.SEEK_END)
+            file.write(b"\n")
 
 
 def updated(record: dict[str, Any], answer: Answer) -> dict[str, Any]:
@@ -131,6 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ids = list(source)[: args.limit]
     todo = [answer_id for answer_id in ids if answer_id not in done]
     print(f"{len(ids)} answers, {len(done)} already validated, {len(todo)} to go")
+    end_cut_line(out_path)
     with out_path.open("a", encoding="utf-8", newline="\n") as out:
         for number, answer_id in enumerate(todo, start=1):
             record = source[answer_id]

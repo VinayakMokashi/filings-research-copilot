@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,12 +52,30 @@ METRICS = ["correct", "incorrect", "refused"]
 
 
 def read_jsonl(path: Path) -> dict[str, dict[str, Any]]:
-    """The records in a JSON Lines file by id; empty when the file doesn't exist."""
+    """The records in a JSON Lines file by id; empty when the file doesn't exist. A line
+    cut short (a kill, a full disk) is skipped, so its question is done again."""
     if not path.exists():
         return {}
-    lines = path.read_text(encoding="utf-8").splitlines()
-    records = (json.loads(line) for line in lines if line.strip())
-    return {record["id"]: record for record in records}
+    records: dict[str, dict[str, Any]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # blank, or cut short
+        records[record["id"]] = record
+    return records
+
+
+def end_cut_line(path: Path) -> None:
+    """End a last line cut short, so the next record starts a line of its own instead of
+    joining the fragment."""
+    if not path.exists() or not path.stat().st_size:
+        return
+    with path.open("rb+") as file:
+        file.seek(-1, os.SEEK_END)
+        if file.read(1) != b"\n":
+            file.seek(0, os.SEEK_END)
+            file.write(b"\n")
 
 
 def judge_name(model: str) -> str:
@@ -97,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     llm = PacedLLM(cache, tokens_per_minute=settings.llm_tokens_per_minute)
     todo = [q for q in questions if q.id in answers and q.id not in done]
     print(f"{len(answers)} answers, {len(done)} already judged, {len(todo)} to go")
+    end_cut_line(path)
     with path.open("a", encoding="utf-8", newline="\n") as out:
         for number, question in enumerate(todo, start=1):
             answer = answers[question.id]

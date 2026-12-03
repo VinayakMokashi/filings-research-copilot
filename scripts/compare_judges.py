@@ -45,10 +45,20 @@ SUITES: dict[str, tuple[str, str, str, str]] = {
 }
 
 
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    """A judge's records, skipping a line cut short (a kill, a full disk)."""
+    records = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue  # blank, or cut short
+    return records
+
+
 def read_verdicts(path: Path, field: str) -> tuple[dict[str, str], int]:
     """Each answer's verdict as text, and how many of the judge's replies were errors."""
-    lines = path.read_text(encoding="utf-8").splitlines()
-    records = [json.loads(line) for line in lines if line.strip()]
+    records = read_jsonl(path)
     errors = sum(record.get("error") is not None for record in records)
     return {record["id"]: str(record[field]) for record in records}, errors
 

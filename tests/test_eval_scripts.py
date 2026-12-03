@@ -159,30 +159,33 @@ def test_a_lenient_run_stops_where_a_spent_quota_shaped_the_reply(
 # --- A model that stops a judging run ---------------------------------------------------
 
 
+def invented_record(number: int, **_: Any) -> dict[str, Any]:
+    """A question about an invented company, as FinanceBench's file has it, with invented
+    figures."""
+    return {
+        "financebench_id": f"acme_{number:03d}",
+        "company": "Acme Corp",
+        "doc_name": "ACMECORP_2031_10K",
+        "question_type": "metrics-generated",
+        "question_reasoning": "Information extraction",
+        "domain_question_num": None,
+        "question": f"What were Acme Corp's widget sales in fiscal 2031 (part {number})?",
+        "answer": f"${40 + number} million",
+        "justification": None,
+        "dataset_subset_label": "OPEN_SOURCE",
+        "evidence": [
+            {
+                "evidence_text": f"Widget sales were ${40 + number} million.",
+                "doc_name": "ACMECORP_2031_10K",
+                "evidence_page_num": 4,
+                "evidence_text_full_page": f"Widget sales were ${40 + number} million.",
+            }
+        ],
+    }
+
+
 def invented(number: int) -> Question:
-    """A question about an invented company, in FinanceBench's shape, with invented figures."""
-    return Question.model_validate(
-        {
-            "financebench_id": f"acme_{number:03d}",
-            "company": "Acme Corp",
-            "doc_name": "ACMECORP_2031_10K",
-            "question_type": "metrics-generated",
-            "question_reasoning": "Information extraction",
-            "domain_question_num": None,
-            "question": f"What were Acme Corp's widget sales in fiscal 2031 (part {number})?",
-            "answer": f"${40 + number} million",
-            "justification": None,
-            "dataset_subset_label": "OPEN_SOURCE",
-            "evidence": [
-                {
-                    "evidence_text": f"Widget sales were ${40 + number} million.",
-                    "doc_name": "ACMECORP_2031_10K",
-                    "evidence_page_num": 4,
-                    "evidence_text_full_page": f"Widget sales were ${40 + number} million.",
-                }
-            ],
-        }
-    )
+    return Question.model_validate(invented_record(number))
 
 
 QUESTIONS = [invented(number) for number in range(1, 5)]
@@ -343,3 +346,111 @@ def test_a_nights_sql_rows_keep_the_agents_status(tmp_path: Path) -> None:
 
     assert [(row["id"], row["status"]) for row in kept] == [("s01", "ok"), ("s02", "error")]
     assert all("sql" not in row for row in kept)  # only the set's fields and the score
+
+
+# --- A line cut short (a kill, a full disk) ---------------------------------------------
+
+CUT = '{"id": "acme_002", "verdict": "corr'  # a record whose writing stopped part way
+WRITERS = (
+    "run_copilot",
+    "answer_questions",
+    "judge_answers",
+    "check_faithfulness",
+    "run_sql_agent",
+    "validate_answers",
+)
+
+
+@pytest.mark.parametrize(
+    ("name", "reader"),
+    [
+        ("judge_answers", "read_jsonl"),
+        ("check_faithfulness", "read_jsonl"),
+        ("run_sql_agent", "read_trace"),
+    ],
+)
+def test_a_resumed_run_reads_past_a_line_cut_short(name: str, reader: str, tmp_path: Path) -> None:
+    path = tmp_path / "records.jsonl"
+    path.write_text('{"id": "acme_001", "verdict": "correct"}\n\n' + CUT, encoding="utf-8")
+
+    assert list(getattr(script(name), reader)(path)) == ["acme_001"]
+
+
+def test_the_judge_comparisons_read_past_a_line_cut_short(tmp_path: Path) -> None:
+    path = tmp_path / "judgements.jsonl"
+    path.write_text('{"id": "acme_001", "verdict": "correct"}\n' + CUT, encoding="utf-8")
+
+    assert script("compare_judges").read_verdicts(path, "verdict") == ({"acme_001": "correct"}, 0)
+    assert [item["id"] for item in script("judge_agreement").read_jsonl(path)] == ["acme_001"]
+
+
+@pytest.mark.parametrize("name", WRITERS)
+def test_a_resumed_run_starts_its_next_record_on_a_line_of_its_own(
+    name: str, tmp_path: Path
+) -> None:
+    module = script(name)
+    cut, whole, empty = tmp_path / "cut.jsonl", tmp_path / "whole.jsonl", tmp_path / "empty.jsonl"
+    cut.write_bytes(b'{"id": "acme_001"}\n' + CUT.encode())
+    whole.write_bytes(b'{"id": "acme_001"}\n')
+    empty.write_bytes(b"")
+
+    for path in (cut, whole, empty, tmp_path / "missing.jsonl"):
+        module.end_cut_line(path)
+
+    assert cut.read_bytes() == b'{"id": "acme_001"}\n' + CUT.encode() + b"\n"
+    assert whole.read_bytes() == b'{"id": "acme_001"}\n'
+    assert empty.read_bytes() == b""
+    assert not (tmp_path / "missing.jsonl").exists()
+
+
+def test_a_judging_run_resumes_past_lines_cut_short(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = tmp_path / "processed" / "answers" / "trial" / "dev" / "answers.jsonl"
+    answers.parent.mkdir(parents=True)
+    lines = [json.dumps(answer(question)) for question in QUESTIONS]
+    answers.write_text("\n".join(lines[:3]) + "\n" + lines[3][:40], encoding="utf-8")
+    code, kept = judging_run("judge_answers", tmp_path, monkeypatch, stops_after(1, VERDICT))
+    assert code == RETRY_LATER
+    with kept.open("a", encoding="utf-8") as out:
+        out.write(CUT)  # killed while the next verdict was written
+
+    code, kept = judging_run(
+        "judge_answers", tmp_path, monkeypatch, FakeLLM(lambda messages, role: VERDICT)
+    )
+
+    assert code == 0
+    written = kept.read_text(encoding="utf-8").splitlines()
+    assert written[1] == CUT  # left on a line of its own, the verdict after it whole
+    judged = [json.loads(line)["id"] for line in written[:1] + written[2:]]
+    assert judged == ["acme_001", "acme_002", "acme_003"]  # the cut answer waits to be redone
+
+
+ACME_RESULT = {
+    "kind": "doc",
+    "answer": {
+        "answerable": True,
+        "text": "Acme Corp's widget sales were $47 million in fiscal 2031 [1].",
+        "missing": "",
+        "error": None,
+        "sources": [],
+        "cited": [],
+        "calculations": [],
+    },
+}
+
+
+def test_a_copilot_run_writes_a_redone_answer_on_a_line_of_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = tmp_path / "processed" / "answers" / "trial" / "dev" / "answers.jsonl"
+    answers.parent.mkdir(parents=True)
+    answers.write_text('{"id": "acme_007", "te', encoding="utf-8")
+    values = {"route": "doc", "result": ACME_RESULT, "validation": {"checked": False}}
+
+    code, _, path = run_copilot_with(tmp_path, monkeypatch, invented_record, [], values)
+
+    assert code == 0
+    fragment, redone = path.read_text(encoding="utf-8").splitlines()
+    assert fragment == '{"id": "acme_007", "te'
+    assert json.loads(redone)["id"] == "acme_007"
