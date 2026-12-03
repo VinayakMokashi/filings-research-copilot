@@ -70,6 +70,8 @@ def test_a_figure_is_given_at_any_scale_within_one_percent() -> None:
     assert not gives("It spent $1.6 billion.", capex)
     assert not gives("It spent more in 2018 than in 2017.", capex)
     assert gives("Revenue was $93,392 million, or $94,005 million restated.", [94005e6])
+    assert gives("Revenue fell by $8 million.", [-8e6])  # a fall, given as its size
+    assert gives("Revenue changed by -$8 million.", [-8e6])
 
 
 def test_a_figure_needs_a_formula_or_a_value_but_not_both() -> None:

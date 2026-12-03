@@ -80,8 +80,17 @@ _CITATIONS = re.compile(r"\s*\[\d+(?:\s*,\s*\d+)*\]")
 # and "Jun'23" hold no figures.
 _FIGURE = re.compile(
     r"(?<![\w.'\N{RIGHT SINGLE QUOTATION MARK}])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
-    r"(?:x\b)?(?!\w)\s*(%|percent\b)?"
+    r"(?:x\b)?(?!\w)(?:\s*(%|percent\b))?"
 )
+# A figure is negative after a minus sign ("-1.5%", "-$45", "$-45") or between accounting
+# brackets ("(1,234)", "$(12.3)", "(0.5)%"). A minus counts at the start or after a space,
+# a bracket, a colon or a quote: after a digit, a word or a percent sign it is a hyphen or
+# a dash, as in "2017-2018" and "5%-6%".
+_SIGN = re.compile(
+    r"(?:^|(?<=[\s(\[:\"\N{LEFT DOUBLE QUOTATION MARK}]))[$\N{EURO SIGN}\N{POUND SIGN}]?"
+    r"([-\N{MINUS SIGN}\N{EN DASH}(])[$\N{EURO SIGN}\N{POUND SIGN}]?\Z"
+)
+_CLOSE = re.compile(r"\)(\s*%)?")
 MAX_FIGURES = 6
 # Each power of a thousand between a billionth and a billion: units, thousands, millions.
 _SCALES = tuple(1000.0**k for k in range(-3, 4))
@@ -114,25 +123,39 @@ class Figure:
     value: float
     percent: bool
 
+    @property
+    def negative(self) -> bool:
+        return self.value < 0
+
 
 def strip_citations(text: str) -> str:
     return _CITATIONS.sub("", text).strip()
 
 
 def figures(text: str) -> list[Figure]:
-    """The figures in `text`, leaving out bare years (1990 to 2035) such as "in 2022"."""
+    """The figures in `text` with their signs, leaving out bare years (1990 to 2035) such as
+    "in 2022" or "(2020)"."""
     found = []
     for match in _FIGURE.finditer(text):
         digits, percent = match.group(1), bool(match.group(2))
         value = float(digits.replace(",", ""))
         if not percent and digits.isdigit() and 1990 <= value <= 2035:
             continue
-        found.append(Figure(match.group(0).strip(), value, percent))
+        written = match.group(0)
+        sign = _SIGN.search(text, max(0, match.start() - 3), match.start())
+        if sign is not None and sign.group(1) == "(":
+            if close := _CLOSE.match(text, match.end()):
+                written, value = f"({written}{close.group(0)}", -value
+                percent = percent or bool(close.group(1))
+        elif sign is not None:
+            written, value = f"{sign.group(1)}{written}", -value
+        found.append(Figure(written, value, percent))
     return found
 
 
 def distance(reference: Figure, candidate: Figure) -> float:
-    """How far apart two figures are, relative to the reference, after allowing for scale.
+    """How far apart two figures' sizes are, relative to the reference, after allowing for
+    scale. Their signs are not compared: an answer may give a fall of 3.2% as "fell by 3.2%".
 
     Plain numbers may differ by a power of a thousand ($1,577 million and 1.577 billion);
     a percentage may be written as a fraction (25% and 0.25), so a plain figure is scaled
@@ -147,11 +170,13 @@ def distance(reference: Figure, candidate: Figure) -> float:
         scales = (1.0, 0.01)
     else:
         scales = (1.0,) if reference.percent else _SCALES
-    return min(abs(candidate.value * scale / reference.value - 1.0) for scale in scales)
+    size, base = abs(candidate.value), abs(reference.value)
+    return min(abs(size * scale / base - 1.0) for scale in scales)
 
 
 def closest_figures(reference: str, answer: str) -> list[tuple[Figure, Figure | None, float]]:
-    """Each of the reference's first few figures, the answer's closest one and the distance."""
+    """Each of the reference's first few figures, the answer's closest one and the distance;
+    of two as close, the one with the reference's sign."""
     candidates = figures(answer)
     pairs: list[tuple[Figure, Figure | None, float]] = []
     distinct = list({figure.text: figure for figure in figures(reference)}.values())
@@ -159,13 +184,20 @@ def closest_figures(reference: str, answer: str) -> list[tuple[Figure, Figure | 
         if not candidates:
             pairs.append((figure, None, math.inf))
             continue
-        best = min(candidates, key=lambda candidate: distance(figure, candidate))
+        best = min(
+            candidates,
+            key=lambda candidate: (
+                distance(figure, candidate),
+                candidate.negative != figure.negative,
+            ),
+        )
         pairs.append((figure, best, distance(figure, best)))
     return pairs
 
 
 def comparisons(reference: str, answer: str) -> str:
-    """The computed comparisons the judge reads after the candidate answer."""
+    """The computed comparisons the judge reads after the candidate answer. A distance
+    compares sizes, so a line says when the two figures' signs differ."""
     pairs = closest_figures(reference, answer)
     if not pairs:
         return "Computed comparisons: the reference gives no figures."
@@ -174,9 +206,10 @@ def comparisons(reference: str, answer: str) -> str:
         if closest is None:
             lines.append(f"- reference {figure.text}: the candidate gives no figures")
         else:
+            signs = "; the signs differ" if closest.negative != figure.negative else ""
             lines.append(
                 f"- reference {figure.text}, closest candidate figure {closest.text}: "
-                f"{apart:.2%} apart"
+                f"{apart:.2%} apart{signs}"
             )
     return "Computed comparisons:\n" + "\n".join(lines)
 
