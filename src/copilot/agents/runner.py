@@ -7,7 +7,8 @@ into events:
 - `event`: each custom event a node emitted, such as the cues, the route, the answer and
   the model tokens it used;
 - `error`, if the run stopped on an exception, which is raised again after it, or because
-  the caller stopped reading;
+  the caller stopped reading. Errors travel as text (`error_text`): a model error's
+  message, which the gateway has scrubbed of keys, or another error's type alone;
 - `response`, the reply, last.
 
 `Copilot.details` reads what the latest turn's state holds beyond its response, such as the
@@ -36,6 +37,7 @@ from langgraph.types import StateSnapshot, StreamMode
 
 from copilot.agents.graph import Components, CopilotState, Turn, build_graph
 from copilot.agents.router import Route
+from copilot.llm import LLMError
 
 STREAM_MODES: list[StreamMode] = ["tasks", "custom"]
 
@@ -161,12 +163,13 @@ class Copilot:
                     else:  # a node's result or error
                         began = started.pop(task["id"], time.perf_counter())
                         elapsed = round((time.perf_counter() - began) * 1000, 1)
-                        yield event("end", node=task["name"], ms=elapsed, error=task.get("error"))
+                        failed = error_text(task.get("error"))
+                        yield event("end", node=task["name"], ms=elapsed, error=failed)
         except GeneratorExit:  # the caller stopped reading, as a client that hangs up does
             event("error", error="Stopped: the caller stopped reading.")
             raise
         except Exception as exc:
-            yield event("error", error=f"{type(exc).__name__}: {exc}"[:500])
+            yield event("error", error=error_text(exc))
             raise
         response = self.graph.get_state(config).values.get("response", {})
         yield event("response", **response)
@@ -189,6 +192,19 @@ class Copilot:
             if item["type"] == "response":
                 response = item
         return response
+
+
+def error_text(error: object) -> str | None:
+    """A failure as the events carry it: text, never the exception itself, which a caller's
+    JSON encoder would open up attribute by attribute (a vector store's timeout holds its
+    HTTP request, the service's address and key among the headers). A model error keeps its
+    message, which the gateway has scrubbed of keys; any other error is named by its type
+    alone, since its message may hold an address or a request."""
+    if error is None:
+        return None
+    if isinstance(error, LLMError):
+        return f"{type(error).__name__}: {error}"[:500]
+    return type(error).__name__
 
 
 def first_draft(history: Iterable[StateSnapshot]) -> dict[str, Any] | None:
