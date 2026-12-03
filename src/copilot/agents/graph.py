@@ -324,6 +324,18 @@ def answer_record(answer: Answer) -> dict[str, Any]:
     }
 
 
+def changes(answer: Answer) -> dict[str, Any]:
+    """What a trim or a revision changes in an answer's record (its sources stay the same),
+    for the state to hold a cut draft without a second copy of every source's text."""
+    return {
+        "answerable": answer.answerable,
+        "text": answer.text,
+        "missing": answer.missing,
+        "cited": list(answer.cited),
+        "calculations": [asdict(calculation) for calculation in answer.calculations],
+    }
+
+
 def data_record(answer: DataAnswer) -> dict[str, Any]:
     return answer.model_dump(mode="json", exclude={"question"})
 
@@ -484,6 +496,25 @@ def user_id() -> str:
 def after_validation(state: CopilotState) -> str:
     """`revise` when the check asked for another draft, else `respond`."""
     return "revise" if state.get("validation", {}).get("next") == "revise" else "respond"
+
+
+def cut(state: CopilotState, kept: dict[str, Any]) -> dict[str, Any]:
+    """The answer cut to the sentences its check verified, once revising is over: the last
+    revision failed its check too, or revise wrote nothing new (a refusal set aside, or a
+    failed call). `kept` holds the cut draft's changes, the sentences cut and its check, so
+    the check in hand does the cutting and the same text is never sent to be checked again.
+    """
+    result = state["result"]
+    trimmed = to_answer(result["answer"] | kept["answer"], state["standalone"])
+    check = kept["check"]
+    emit("validate", "trimmed", kept=check["supported"], unverified=len(kept["unverified"]))
+    final = result | {"answer": answer_record(trimmed)}
+    revisions = state.get("revisions", 0)  # the revisions written, not the ones attempted
+    return {
+        "result": final,
+        "draft": to_draft(final),
+        "validation": check | {"revisions": revisions, "unverified": kept["unverified"]},
+    }
 
 
 def build_graph(
@@ -690,6 +721,9 @@ def build_graph(
                 return {"validation": {"checked": True, "refused": True, "revisions": revisions}}
             emit("validate", "skipped", reason="no cited answer to check")
             return {"validation": {"checked": False}}
+        held = state.get("validation", {})
+        if held.get("stopped"):  # revise wrote nothing new: the check in hand cuts the answer
+            return cut(state, held["kept"])
         answer = to_answer(record, state["standalone"])
         try:
             verdict = check_answer(parts.checker, answer)
@@ -714,16 +748,11 @@ def build_graph(
         )
         if passes(verdict):
             return {"validation": checked}
-        if revisions < MAX_REVISIONS:
-            return {"validation": checked | {"next": "revise"}}
         trimmed, dropped = trim(answer, verdict)
-        emit("validate", "trimmed", kept=verdict.supported_sentences, unverified=len(dropped))
-        kept = result | {"answer": answer_record(trimmed)}
-        return {
-            "result": kept,
-            "draft": to_draft(kept),
-            "validation": checked | {"unverified": dropped},
-        }
+        kept = {"answer": changes(trimmed), "unverified": dropped, "check": checked}
+        if revisions < MAX_REVISIONS:
+            return {"validation": checked | {"next": "revise", "kept": kept}}
+        return cut(state, kept)
 
     def revise(state: CopilotState) -> dict[str, Any]:
         result = state["result"]
@@ -732,6 +761,8 @@ def build_graph(
         split = result.get("kind") == "hybrid" and result.get("path") == "split"
         prompt = HYBRID_PROMPT if split else DOC_PROMPT
         revisions = state.get("revisions", 0) + 1
+        # No new draft: the check in hand cuts the answer, and nothing counts as a revision.
+        stop = {"validation": state["validation"] | {"stopped": True}}
         assert parts.writer is not None  # validate sends answers here only with a writer
         try:
             revised = revise_answer(parts.writer, prompt, state["standalone"], answer, failed)
@@ -740,12 +771,13 @@ def build_graph(
                 raise
             event, error = failure(exc)
             emit("revise", event, error=error)
-            return {"revisions": MAX_REVISIONS}  # stop revising; the next check trims
+            return stop
         if answer.answerable and not revised.answerable:
-            # A refusal would lose what the sources do support: keep the answer, and let the
-            # next check cut it to its supported sentences.
-            emit("revise", "refusal set aside", revision=revisions, missing=revised.missing[:200])
-            return {"revisions": MAX_REVISIONS}
+            # A refusal, or a reply that isn't an answer, would lose what the sources do
+            # support: keep the answer, cut to its supported sentences.
+            event = "unreadable" if revised.error else "refusal set aside"
+            emit("revise", event, revision=revisions, missing=revised.missing[:200])
+            return stop
         emit("revise", "revised", answered=revised.answerable, revision=revisions)
         rewritten = result | {"answer": answer_record(revised)}
         return {"result": rewritten, "draft": to_draft(rewritten), "revisions": revisions}
