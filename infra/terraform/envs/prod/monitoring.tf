@@ -67,22 +67,25 @@ resource "google_monitoring_alert_policy" "dead_letters" {
   combiner              = "OR"
   notification_channels = [google_monitoring_notification_channel.owner.id]
 
+  # Each new dead letter opens an incident (and an email), even while earlier ones wait
+  # unread; the backlog alone would stay open through a second failure and close when
+  # the letters expire.
   conditions {
-    display_name = "Undelivered messages in ingest-dead-letter"
+    display_name = "Messages moved from ingest-push to the dead-letter topic"
     condition_threshold {
-      filter          = "resource.type = \"pubsub_subscription\" AND resource.labels.subscription_id = \"ingest-dead-letter\" AND metric.type = \"pubsub.googleapis.com/subscription/num_undelivered_messages\""
+      filter          = "resource.type = \"pubsub_subscription\" AND resource.labels.subscription_id = \"ingest-push\" AND metric.type = \"pubsub.googleapis.com/subscription/dead_letter_message_count\""
       comparison      = "COMPARISON_GT"
       threshold_value = 0
       duration        = "0s"
       aggregations {
         alignment_period   = "300s"
-        per_series_aligner = "ALIGN_MAX"
+        per_series_aligner = "ALIGN_SUM"
       }
     }
   }
 
   documentation {
-    content   = "An ingestion request failed five times. Read it from the ingest-dead-letter subscription, fix the cause, and publish it again."
+    content   = "An ingestion request failed thirty times. Read it from the ingest-dead-letter subscription (it waits there for 31 days), fix the cause, and publish it again."
     mime_type = "text/markdown"
   }
 }

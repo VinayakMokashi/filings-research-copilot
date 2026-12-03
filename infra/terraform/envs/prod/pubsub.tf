@@ -1,6 +1,8 @@
 # Ingestion as events (ADR-0031): a request to index a filing is a Pub/Sub message,
-# pushed to the worker with a signed token. Deliveries retry with backoff; after five
-# attempts a message moves to the dead-letter topic, which an alert watches.
+# pushed to the worker with a signed token. Deliveries retry with backoff; after thirty
+# attempts a message moves to the dead-letter topic, which an alert watches. The worker
+# indexes one filing at a time, so filings published together are turned away (429) and
+# retried until it is free: thirty attempts from a minute apart last hours.
 
 locals {
   pubsub_agent = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
@@ -13,7 +15,7 @@ resource "google_pubsub_topic" "ingest" {
 
 resource "google_pubsub_topic" "ingest_dead_letter" {
   name                       = "ingest-dead-letter"
-  message_retention_duration = "604800s"
+  message_retention_duration = "2678400s" # 31 days, the most Pub/Sub keeps
 }
 
 resource "google_pubsub_subscription" "ingest_push" {
@@ -30,13 +32,13 @@ resource "google_pubsub_subscription" "ingest_push" {
   }
 
   retry_policy {
-    minimum_backoff = "10s"
+    minimum_backoff = "60s"
     maximum_backoff = "600s"
   }
 
   dead_letter_policy {
     dead_letter_topic     = google_pubsub_topic.ingest_dead_letter.id
-    max_delivery_attempts = 5
+    max_delivery_attempts = 30
   }
 
   expiration_policy {
@@ -44,11 +46,11 @@ resource "google_pubsub_subscription" "ingest_push" {
   }
 }
 
-# Messages that failed five times wait here to be read and replayed by hand.
+# Messages that failed thirty times wait here, for 31 days, to be read and replayed by hand.
 resource "google_pubsub_subscription" "ingest_dead_letter" {
   name                       = "ingest-dead-letter"
   topic                      = google_pubsub_topic.ingest_dead_letter.id
-  message_retention_duration = "604800s"
+  message_retention_duration = "2678400s"
   ack_deadline_seconds       = 60
 
   expiration_policy {
