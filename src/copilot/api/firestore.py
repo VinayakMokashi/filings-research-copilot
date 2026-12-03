@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 from copilot.answer.bandit import ARMS
-from copilot.api.cache import Cached, normalise_question
+from copilot.api.cache import Cached, Kind, cache_key
 from copilot.api.quotas import Verdict
 
 
@@ -126,20 +126,21 @@ class FirestoreSpend:
         )
 
 
-def _answer_id(question: str) -> str:
-    """A document ID for a question: the hash of its normalised form."""
-    return hashlib.sha256(normalise_question(question).encode()).hexdigest()
+def _answer_id(question: str, kind: Kind = "answer") -> str:
+    """A document ID for a stored reply: the hash of its key (`cache_key`), so a question's
+    is the hash of its normalised form."""
+    return hashlib.sha256(cache_key(question, kind).encode()).hexdigest()
 
 
 class FirestoreCache:
-    """Answers to repeated questions, in `answers/<hash of the question>`."""
+    """Answers to repeated questions, and briefs, in `answers/<hash of the key>`."""
 
     def __init__(self, client: Firestore, ttl: timedelta) -> None:
         self.client = client
         self.ttl = ttl
 
-    def get(self, question: str, now: datetime) -> Cached | None:
-        snapshot = self.client.collection("answers").document(_answer_id(question)).get()
+    def get(self, question: str, now: datetime, kind: Kind = "answer") -> Cached | None:
+        snapshot = self.client.collection("answers").document(_answer_id(question, kind)).get()
         if not snapshot.exists:
             return None
         data = snapshot.to_dict()
@@ -148,8 +149,10 @@ class FirestoreCache:
             return None  # expired; the TTL policy removes it within a day
         return Cached(str(data["question"]), json.loads(data["response"]), created)
 
-    def put(self, question: str, response: dict[str, Any], now: datetime) -> None:
-        self.client.collection("answers").document(_answer_id(question)).set(
+    def put(
+        self, question: str, response: dict[str, Any], now: datetime, kind: Kind = "answer"
+    ) -> None:
+        self.client.collection("answers").document(_answer_id(question, kind)).set(
             {
                 "question": question,
                 "response": json.dumps(response, ensure_ascii=False, default=str),

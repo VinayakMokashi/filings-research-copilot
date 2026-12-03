@@ -69,7 +69,7 @@ from copilot.agents.graph import Turn
 from copilot.agents.memory import ANONYMOUS
 from copilot.agents.router import ROUTES, Route
 from copilot.answer.bandit import FIXED
-from copilot.api.cache import Cached, age_seconds, reusable
+from copilot.api.cache import Cached, Kind, age_seconds, reusable
 from copilot.api.exchanges import exchange_record
 from copilot.api.quotas import seconds_until_reset, visitor_key
 from copilot.api.runs import Run, wait_for_turn
@@ -98,7 +98,6 @@ TOO_LONG = (
     "try again shortly."
 )
 GONE = "That answer is no longer held here; ask the question again."
-BRIEF_KEY = "[brief] "  # what a brief's request is stored under in the answer cache
 DOC_NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -171,7 +170,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
         body: AskRequest, request: Request, admitted: Annotated[Admission, Depends(admit)]
     ) -> AsyncIterator[ServerSentEvent]:
         """Answer one question, streaming the graph's events as server-sent events."""
-        async for event in _run(body, request, admitted, key=body.question):
+        async for event in _run(body, request, admitted, kind="answer"):
             yield event
 
     @app.post(
@@ -186,8 +185,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
         admitted: Annotated[Admission, Depends(admit_brief)],
     ) -> AsyncIterator[ServerSentEvent]:
         """Write a research brief for the request in `question`, streaming the crew's steps."""
-        key = BRIEF_KEY + body.question
-        async for event in _run(body, request, admitted, key=key, route="brief"):
+        async for event in _run(body, request, admitted, kind="brief", route="brief"):
             yield event
 
     @app.post("/v1/feedback", status_code=201, tags=["copilot"])
@@ -294,7 +292,7 @@ async def admit(request: Request, body: AskRequest) -> AsyncIterator[Admission]:
     nothing. When the request ends, however it ends (an answer, a busy reply, a visitor
     who hung up), its run is stopped, and a question that never got its turn is given back.
     """
-    async with _admission(request, body, body.question) as admitted:
+    async with _admission(request, body, "answer") as admitted:
         yield admitted
 
 
@@ -303,14 +301,14 @@ async def admit_brief(request: Request, body: AskRequest) -> AsyncIterator[Admis
     never written again from an earlier answer."""
     if body.retry_of is not None:
         raise HTTPException(status_code=422, detail="Ask for the brief again instead.")
-    async with _admission(request, body, BRIEF_KEY + body.question) as admitted:
+    async with _admission(request, body, "brief") as admitted:
         yield admitted
 
 
 @asynccontextmanager
-async def _admission(request: Request, body: AskRequest, key: str) -> AsyncIterator[Admission]:
+async def _admission(request: Request, body: AskRequest, kind: Kind) -> AsyncIterator[Admission]:
     services = _services(request)
-    admitted = await anyio.to_thread.run_sync(_admit, services, request, body, key)
+    admitted = await anyio.to_thread.run_sync(_admit, services, request, body, kind)
     try:
         yield admitted
     finally:
@@ -320,12 +318,12 @@ async def _admission(request: Request, body: AskRequest, key: str) -> AsyncItera
             await _give_back(services, admitted)
 
 
-def _admit(services: Services, request: Request, body: AskRequest, key: str) -> Admission:
+def _admit(services: Services, request: Request, body: AskRequest, kind: Kind) -> Admission:
     if body.retry_of is not None and services.exchanges.get(body.retry_of) is None:
         raise HTTPException(status_code=404, detail=GONE)
     now = datetime.now(UTC)
     if services.cache is not None and cacheable(body):
-        stored = services.cache.get(key, now)
+        stored = services.cache.get(body.question, now, kind)
         if stored is not None and reusable(stored.response):  # it may predate today's rules
             return Admission(cached=stored)
     return Admission(counted=take_quota(services, request, now))
@@ -347,7 +345,7 @@ async def _run(
     request: Request,
     admitted: Admission,
     *,
-    key: str,
+    kind: Kind,
     route: Route | None = None,
 ) -> AsyncIterator[ServerSentEvent]:
     """One run's stream: `meta`, a stored reply or the graph's events, then `done`.
@@ -407,7 +405,8 @@ async def _run(
             body.retry_of,
         )
         if services.cache is not None and cacheable(body) and reusable(response):
-            await anyio.to_thread.run_sync(services.cache.put, key, response, datetime.now(UTC))
+            now = datetime.now(UTC)
+            await anyio.to_thread.run_sync(services.cache.put, body.question, response, now, kind)
         reward = await anyio.to_thread.run_sync(_reward, services, exchange)
         if reward is not None:
             yield ServerSentEvent(event="event", data=reward)
