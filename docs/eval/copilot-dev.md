@@ -17,7 +17,7 @@ Phase 3 measured the doc agent alone, and Phase 4 the data agent alone. Does the
   - the doc agent alone, with the Phase 3 configuration, answered again on Cerebras (`doc-agent-v4-cerebras`), so the comparison holds the provider fixed;
   - the Phase 3 answers on Groq (`doc-agent-v4-full`), for the provider's own effect.
 - **Before the validator:** each answer as the specialist first wrote it is kept as a run of its own (`copilot-v1-drafts`), so judging both measures what the validator changed inside the copilot.
-- **Graded** by the Phase 3 judges on Cerebras: correctness (Qwen3.8 27B, rubric prompt 2, figures compared by code) and faithfulness (prompt 1). On the doc agent's dev answers they agree with the same judges on Groq on 99 of 100 verdicts and 91 of 94 ([ADR-0024](../decisions/0024-second-provider.md)).
+- **Graded** by the Phase 3 judges on Cerebras: correctness (Qwen3.8 27B, rubric prompt 2, figures compared by code) and faithfulness (prompt 1). On the doc agent's dev answers they agree with the same judges on Groq on 93 of 94 verdicts and 88 of 91, counting the answers both judges saw ([ADR-0024](../decisions/0024-second-provider.md)).
 - **Agent metrics** (from the run's own records): the route, the nodes each question ran, whether the specialist answered or declined on purpose (tool success), the validator's revisions, and the tokens, cost and time of each question. Latency by node comes from the run's trace file (`poe latency-report`).
 - **Tests:** paired permutation tests ([ADR-0007](../decisions/0007-evaluation-statistics.md)).
 

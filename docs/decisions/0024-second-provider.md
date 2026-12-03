@@ -34,10 +34,10 @@ The doc agent's dev answers (Phase 3), graded by Qwen3.8 27B on Groq and on Cere
 
 | | Answers | Agree | Cohen's kappa | Positive, Groq / Cerebras | Unreadable replies |
 |---|---|---|---|---|---|
-| Correctness, prompt 2 | 100 | 0.99 | 0.98 (0.93 to 1.00) | correct 0.65 / 0.64 | 0 / 0 |
-| Faithfulness, prompt 1 | 94 | 0.97 | 0.93 (0.84 to 1.00) | faithful 0.63 / 0.62 | 0 / 0 |
+| Correctness, prompt 2 | 94 | 0.99 | 0.98 (0.92 to 1.00) | correct 0.65 / 0.64 | 0 / 0 |
+| Faithfulness, prompt 1 | 91 | 0.97 | 0.93 (0.84 to 1.00) | faithful 0.63 / 0.62 | 0 / 0 |
 
-With Cerebras's default reasoning, the same comparisons agreed on 0.94 (kappa 0.88) and 0.83 (kappa 0.66) of the answers, with 9 and 31 unreadable replies. Faithful answers fell to 0.52 (McNemar p = 0.021).
+With Cerebras's default reasoning, the same comparisons agreed on 0.94 (kappa 0.86) and 0.82 (kappa 0.64) of the answers a judge saw, with 9 and 31 unreadable replies. Faithful answers fell to 0.52 (McNemar p = 0.021).
 
 - **Tests:** the router's deployment of Cerebras's Qwen carries the setting, and the other deployments don't. A cached reply for Cerebras's Qwen made without the setting isn't replayed, while a Groq reply's key is unchanged.
 - **Live:** the same prompt drew 84 completion tokens with reasoning from Cerebras's Qwen by default, and 22 without. gpt-oss-120b on Cerebras gave the same reply with no setting and with medium effort, as gpt-oss-20b does on Groq.
