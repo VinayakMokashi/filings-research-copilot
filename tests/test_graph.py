@@ -654,11 +654,19 @@ HALF = json.dumps(
 )
 
 
+REFUSAL = json.dumps({"answerable": False, "answer": "", "calculations": [], "missing": "x"})
+CUT = {
+    "checked": True,
+    "faithful": False,
+    "revisions": 0,
+    "unverified": ["It expects to lead the market [1]."],
+}
+
+
 def test_a_revision_that_declines_is_set_aside_for_what_was_verified() -> None:
-    checker = FakeLLM([HALF, HALF])
-    refusal = {"answerable": False, "answer": "", "calculations": [], "missing": "the risks"}
+    checker = FakeLLM([HALF])  # a second check of the same text would fail the test
     doc = FakeDoc(answer(TWO))
-    pilot = copilot(["doc"], doc=doc, checker=checker, writer=FakeLLM([json.dumps(refusal)]))
+    pilot = copilot(["doc"], doc=doc, checker=checker, writer=FakeLLM([REFUSAL]))
 
     events = list(pilot.stream("What risks does Netflix name?", thread_id="t"))
 
@@ -667,8 +675,38 @@ def test_a_revision_that_declines_is_set_aside_for_what_was_verified() -> None:
     response = events[-1]
     assert response["answered"] is True
     assert response["text"] == "Netflix names intense competition as a risk [1]."
-    assert response["validation"]["unverified"] == ["It expects to lead the market [1]."]
-    assert len(checker.calls) == 2
+    assert response["validation"] == CUT
+    assert len(checker.calls) == 1
+    assert (pilot.details("t")["revisions"], pilot.details("t")["draft"]) == (0, None)
+
+
+def test_a_writer_out_of_quota_leaves_the_answer_cut_by_the_check_in_hand() -> None:
+    def spent(messages: Sequence[Message], role: ModelRole) -> str:
+        raise LLMError("The strong model call failed: 429", rate_limited=True)
+
+    checker = FakeLLM([HALF])
+    pilot = copilot(["doc"], doc=FakeDoc(answer(TWO)), checker=checker, writer=FakeLLM(spent))
+
+    events = list(pilot.stream("What risks does Netflix name?", thread_id="t"))
+
+    assert ("revise", "quota") in [(e.get("node"), e.get("event")) for e in events]
+    assert events[-1]["text"] == "Netflix names intense competition as a risk [1]."
+    assert events[-1]["validation"] == CUT
+    assert len(checker.calls) == 1
+
+
+def test_only_the_revisions_written_are_counted() -> None:
+    reworded = "Netflix names competition as a risk [1]. It expects to lead its market [1]."
+    checker = FakeLLM([HALF, HALF])
+    writer = FakeLLM([revision(reworded), REFUSAL])
+    pilot = copilot(["doc"], doc=FakeDoc(answer(TWO)), checker=checker, writer=writer)
+
+    response = pilot.ask("What risks does Netflix name?", thread_id="t")
+
+    assert response["text"] == "Netflix names competition as a risk [1]."
+    assert response["validation"]["revisions"] == 1
+    assert pilot.details("t")["revisions"] == 1
+    assert len(writer.calls) == 2
 
 
 def test_a_labelled_assessment_passes_the_check_unrevised() -> None:
