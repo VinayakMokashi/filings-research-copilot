@@ -53,7 +53,7 @@ flowchart LR
    - in a new conversation, so the reader's own conversation is unchanged;
    - never from the answer cache, which would return the first answer, and never into it.
 
-   The reader then picks the better answer, or neither, and `POST /v1/preference` keeps both exchanges and the pick.
+   The reader then picks the better answer, or neither, and `POST /v1/preference` keeps both exchanges and the pick. A `retry_of` that names a brief gets a 422 that says to ask for the brief again, before any quota is taken, since its crew would run again.
 4. **The export** (`poe export-preferences`) reads both collections, and with `--runs` the drafts of local evaluation runs, and makes pairs:
 
    | Source | Chosen | Rejected | Judged by |
