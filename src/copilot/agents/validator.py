@@ -79,10 +79,16 @@ def failing(verdict: Faithfulness) -> list[SentenceCheck]:
     return [s for s in verdict.checks if s.supported is not True and not labelled(s.text)]
 
 
+def verified(verdict: Faithfulness) -> int:
+    """How many sentences of fact the sources support. A supported assessment doesn't count:
+    an assessment alone answers nothing."""
+    return sum(s.supported is True and not labelled(s.text) for s in verdict.checks)
+
+
 def passes(verdict: Faithfulness) -> bool:
     """Every sentence is supported by its sources or is a labelled assessment, and at least
-    one is supported."""
-    return not failing(verdict) and verdict.supported_sentences > 0
+    one sentence of fact is supported."""
+    return not failing(verdict) and verified(verdict) > 0
 
 
 def revise_messages(
@@ -124,13 +130,13 @@ def trim(answer: Answer, verdict: Faithfulness) -> tuple[Answer, list[str]]:
     """The answer cut to its supported sentences and labelled assessments, and the sentences
     that were cut.
 
-    With no supported sentence left, the answer becomes a refusal that names what couldn't
-    be verified: an assessment alone answers nothing.
+    With no supported sentence of fact left, the answer becomes a refusal that names what
+    couldn't be verified: an assessment alone answers nothing, even one the check accepted.
     """
     keep = [s.supported is True or labelled(s.text) for s in verdict.checks]
     kept = [s.text for s, kept in zip(verdict.checks, keep, strict=True) if kept]
     dropped = [s.text for s, kept in zip(verdict.checks, keep, strict=True) if not kept]
-    if not verdict.supported_sentences:
+    if not verified(verdict):
         missing = "an answer its sources support; unverified: " + "; ".join(dropped)
         refusal = dataclasses.replace(answer, answerable=False, text="", cited=[], missing=missing)
         return refusal, dropped

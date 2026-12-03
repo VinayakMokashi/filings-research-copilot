@@ -17,6 +17,7 @@ from copilot.agents.validator import (
     to_answer,
     trim,
     verdict_record,
+    verified,
 )
 from copilot.answer.calculator import Calculation
 from copilot.answer.context import Source
@@ -153,6 +154,18 @@ def test_an_assessment_alone_answers_nothing() -> None:
     assert not passes(result)
     trimmed, dropped = trim(answer(), result)
     assert not trimmed.answerable
+    assert dropped == ["Netflix calls competition intense [1]."]
+
+
+def test_an_assessment_the_check_accepts_answers_nothing_without_a_verified_fact() -> None:
+    result = judged(False, True)
+
+    assert verified(result) == 0
+    assert failing(result) == [result.checks[0]]
+    assert not passes(result)
+    trimmed, dropped = trim(answer(), result)
+    assert not trimmed.answerable
+    assert trimmed.text == ""
     assert dropped == ["Netflix calls competition intense [1]."]
 
 
