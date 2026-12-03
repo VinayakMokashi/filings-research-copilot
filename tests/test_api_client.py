@@ -1,11 +1,16 @@
-"""The API client: server-sent events read from a stream, refusals, feedback and pages."""
+"""The API client: server-sent events read from a stream, refusals, time limits, feedback
+and pages."""
 
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Iterator
 
 import httpx
+import pytest
 
+from copilot.api import client as api_client
 from copilot.api.client import CopilotClient, Event, parse_sse
 
 STREAM = (
@@ -63,6 +68,33 @@ def test_refusals_and_outages_become_one_error_event() -> None:
     assert "empty or too long" in next(iter(client(bad).ask(""))).data["error"]
     unreachable = next(iter(client(httpx.MockTransport(down)).ask("q")))
     assert "can't be reached" in unreachable.data["error"]
+
+
+def test_a_stream_gets_a_time_limit_in_all_and_between_two_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_client, "TOTAL_TIMEOUT_S", 0.3)
+    timeouts: list[dict[str, float]] = []
+
+    def pings() -> Iterator[bytes]:  # an answer that never comes, with keep-alives meanwhile
+        yield b'event: meta\ndata: {"request_id": "r1", "thread_id": "t1"}\n\n'
+        for _ in range(50):
+            time.sleep(0.05)
+            yield b": ping\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, content=pings(), headers={"content-type": "text/event-stream"})
+
+    started = time.monotonic()
+    events = list(client(httpx.MockTransport(handler)).ask("What was 3M's capex?", brief=True))
+
+    assert events == [
+        Event("meta", {"request_id": "r1", "thread_id": "t1"}),
+        Event("error", {"error": api_client.TOO_LONG}),
+    ]
+    assert time.monotonic() - started < 1.5  # not the 2.5 s the keep-alives would last
+    assert timeouts[0]["read"] == api_client.READ_TIMEOUT_S
 
 
 def test_feedback_pages_and_readiness() -> None:
