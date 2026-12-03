@@ -133,18 +133,74 @@ def plan_messages(request: str) -> list[Message]:
     return [system(prompt), user(f"Request: {request}")]
 
 
+# Routes a planner writes for the hybrid's work: "data" is the router's name for figures.
+_HYBRID_ROUTES = ("hybrid", "data", "both")
+
+
 def parse_plan(text: str) -> BriefPlan:
     """The plan in a model's reply, with at most MAX_SECTIONS sections.
 
-    ValueError when the reply holds no plan or one with fewer than MIN_SECTIONS sections.
+    Each section is read on its own, so one bad field costs only its own section, never the
+    plan (`plan_section`). The modules and the adapted lines, which the plan only records,
+    are kept as far as they are text. ValueError when the reply holds no plan with a title,
+    or fewer than MIN_SECTIONS sections that can be read.
     """
     try:
-        plan = BriefPlan.model_validate(json_object(text))
+        reply = json_object(text)
+        if not isinstance(reply, dict):
+            raise ValueError("it isn't a JSON object")
+        plan = BriefPlan.model_validate(
+            {
+                "title": _stripped(reply.get("title")),
+                "modules": text_list(reply.get("modules")),
+                "adapted": text_list(reply.get("adapted")),
+                "sections": [],
+            }
+        )
     except (ValueError, ValidationError) as exc:
         raise ValueError(f"No plan in the reply: {exc}") from exc
-    if len(plan.sections) < MIN_SECTIONS:
-        raise ValueError(f"The plan has {len(plan.sections)} sections, fewer than {MIN_SECTIONS}.")
-    return plan.model_copy(update={"sections": plan.sections[:MAX_SECTIONS]})
+    found = reply.get("sections")
+    items = list(found.values()) if isinstance(found, dict) else found
+    read = [plan_section(item) for item in (items if isinstance(items, list) else [])]
+    sections = [section for section in read if section is not None]
+    if len(sections) < MIN_SECTIONS:
+        raise ValueError(f"The plan has {len(sections)} sections, fewer than {MIN_SECTIONS}.")
+    return plan.model_copy(update={"sections": sections[:MAX_SECTIONS]})
+
+
+def plan_section(item: object) -> SectionPlan | None:
+    """One planned section, or None when it has no heading or question, or a route no
+    specialist takes. A route in another case is read in lower case, one of the hybrid's
+    names for figures ("data") as the hybrid's, and a missing route or module takes its
+    default."""
+    if not isinstance(item, dict):
+        return None
+    route = item.get("route")
+    route = str(route).strip().lower() if route is not None else "hybrid"
+    module = item.get("module")
+    fields = {
+        "heading": _stripped(item.get("heading")),
+        "question": _stripped(item.get("question")),
+        "route": "hybrid" if route in _HYBRID_ROUTES else route,
+        "module": module.strip() if isinstance(module, str) else "",
+    }
+    try:
+        return SectionPlan.model_validate(fields)
+    except ValidationError:
+        return None
+
+
+def text_list(value: object) -> list[str]:
+    """A field the plan only records, as a list of text, whatever shape the planner gave
+    it: one string, a list, or an object whose values are the lines."""
+    if isinstance(value, str):
+        return [value]
+    items = list(value.values()) if isinstance(value, dict) else value
+    return [item for item in items if isinstance(item, str)] if isinstance(items, list) else []
+
+
+def _stripped(value: object) -> object:
+    return value.strip() if isinstance(value, str) else value
 
 
 def fallback_plan(request: str) -> BriefPlan:
