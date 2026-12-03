@@ -119,7 +119,7 @@ uv run poe run-sql-agent --run sql-agent-v1 --no-linking   # the baseline, witho
 uv run poe run-sql-agent --run sql-agent-v3 --limit 5
 ```
 
-Each response is appended to `eval/results/sql/<run>/<split>/trace.jsonl` as it arrives, with the agent's status, the tables it used, its SQL attempts, tokens and model time; a rerun skips answered questions, and a run stopped by a daily quota exits with a message and carries on when run again. The run then writes `predictions.jsonl` (for `poe eval-sql`) and the scored run beside it, with accuracy by category too. Model calls are cached in `data/cache/sql.jsonl`. These files hold the project's own questions and the model's SQL, so they are committed.
+Each response is appended to `eval/results/sql/<run>/<split>/trace.jsonl` as it arrives, with the agent's status, the tables it used, its SQL attempts, tokens and model time; a rerun skips answered questions, and a run stopped by a daily quota exits with a message and carries on when run again. Since 3 December 2026 any failed model call (a spent quota, an outage) stops the run that way, with exit 75, without writing that question, which text2sql-analyst would otherwise report as an `error` answer and the scorer count as wrong SQL. The run then writes `predictions.jsonl` (for `poe eval-sql`) and the scored run beside it, with accuracy by category too. Model calls are cached in `data/cache/sql.jsonl`. These files hold the project's own questions and the model's SQL, so they are committed.
 
 To put one question of your own to the data agent ([guide](../concepts/text-to-sql-agent.md)):
 
@@ -245,7 +245,7 @@ uv run poe label-sample --run doc-agent-v3-full                          # the l
 uv run poe judge-agreement --run doc-agent-v3-full --judge qwen3.8-27b-p2 --judge gpt-oss-20b-p2
 ```
 
-- **Resumable and named.** Verdicts are appended to `data/processed/judgements/<run>/<judge>/judgements.jsonl` as they arrive; the judge's name joins the model and the prompt version (`qwen3.8-27b-p2`), so a new rubric never resumes an old one. Outcomes by id go to `eval/results/correctness/<run>--<judge>/dev/`.
+- **Resumable and named.** Verdicts are appended to `data/processed/judgements/<run>/<judge>/judgements.jsonl` as they arrive; the judge's name joins the model and the prompt version (`qwen3.8-27b-p2`), so a new rubric never resumes an old one. Outcomes by id go to `eval/results/correctness/<run>--<judge>/dev/`, each with `judge_error`, true when the judge's reply couldn't be read. A model that stops the run (a spent quota, an outage) ends it with exit 75: run it again later and it carries on where it stopped. A line cut short in a file it reads (a kill, a full disk) is skipped, and that question is done again.
 - **Its own cache.** The judge caches its calls in `data/cache/judge.jsonl`, so it can run while an answer run writes `data/cache/llm.jsonl`.
 - **Labels.** `eval/labels/answer-correctness.jsonl` holds one line per labelled answer: id, answers run, labeller and label. The sample's ids are in `answer-correctness-sample.json`; the labeller sees exactly what the judge sees, never its verdicts. The current labels came from a stronger model, not a person ([data card](../data/answer-labels.md)).
 - **Cost.** About 660 tokens a verdict on the fast model, about 66,000 for a 100-question run.
@@ -257,7 +257,7 @@ uv run poe check-faithfulness --run doc-agent-v4-full      # each sentence again
 uv run poe analyse-errors --run doc-agent-v4-full --judge qwen3.8-27b-p2 --faithfulness qwen3.8-27b-f1
 ```
 
-`check-faithfulness` makes one call per answered question (about 1,300 tokens), resumably, with its own cache file (`data/cache/faithfulness.jsonl`); `analyse-errors` makes none, and adds error categories, model latency and cost at list prices. A change to what happens after the model replies, such as the calculator, can be re-scored at no cost: a new `--run` name replays every model call from the cache.
+`check-faithfulness` makes one call per answered question (about 1,300 tokens), resumably, with its own cache file (`data/cache/faithfulness.jsonl`), and stops with exit 75 as the judge does. Since 3 December 2026 the check is prompt 2, so a new check's results are named `-f2` (`qwen3.8-27b-f2`); the runs above keep their `-f1` results. `analyse-errors` makes none, and adds error categories, model latency and cost at list prices. A change to what happens after the model replies, such as the calculator, can be re-scored at no cost: a new `--run` name replays every model call from the cache.
 
 **On another provider.** Cerebras serves the same gpt-oss-120b and Qwen3.8 27B as Groq, without the free tier's daily cap; a run picks it in its environment, and the judge's name then carries Cerebras's model id (`qwen-3.8-27b-p2`). Check a judge moved to a new provider against its old verdicts before trusting it ([ADR-0024](../decisions/0024-second-provider.md)):
 
@@ -268,7 +268,7 @@ uv run poe compare-judges --run doc-agent-v4-full qwen3.8-27b-p2 qwen-3.8-27b-p2
 uv run poe compare-judges --run doc-agent-v4-full qwen3.8-27b-f1 qwen-3.8-27b-f1 --suite faithfulness
 ```
 
-`compare-judges` writes the agreement, Cohen's kappa, each judge's rate of positive verdicts and their unreadable replies to `eval/results/judge-agreement/<run>--<first>--vs--<second>/dev/`. Many unreadable replies, or replies far longer than the old judge's, point to a provider default such as reasoning, which `MODEL_PARAMS` in the gateway can switch off.
+`compare-judges` writes the agreement, Cohen's kappa, each judge's rate of positive verdicts and their unreadable replies to `eval/results/judge-agreement/<run>--<first>--vs--<second>/dev/`. It compares only the answers both judges read: a verdict given without a model call (a refusal's, or the faithfulness of an answer that cites nothing) always agrees with another, so those answers are left out and counted (`left_out_without_a_model_call`). Many unreadable replies, or replies far longer than the old judge's, point to a provider default such as reasoning, which `MODEL_PARAMS` in the gateway can switch off.
 
 ## Compare two runs
 

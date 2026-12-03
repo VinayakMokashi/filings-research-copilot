@@ -62,7 +62,8 @@ flowchart LR
    | `ratings` | An answer rated up | An answer rated down, for the same question as read | Readers' ratings |
    | `validator` | The revision that passed the validator's check | The draft it sent back | The validator's model |
 
-   - **The prompt** is the answer prompt the copilot used: its instructions, the numbered sources and the question. When the two answers came from different sources, or their sources weren't kept (an answer from the cache), the prompt is the question alone, and the metadata says so.
+   - **The prompt** is the answer prompt the copilot used: its instructions, the numbered sources and the question. A hybrid answer's prompt is rebuilt from the path that wrote it, which its exchange keeps: the doc agent's prompt on its one-filing path, the hybrid's own on its split path. When the two answers came from different sources, their sources weren't kept (an answer from the cache), or a hybrid answer doesn't say its path, the prompt is the question alone, and the metadata says so.
+   - **A changed rating counts once,** as the last one: the export keeps each answer's latest rating, by when it was stored, before it makes pairs, so an answer rated up and then down is a rejected answer, and a revised answer rated twice makes one validator pair.
    - **The answers** are the texts readers saw, after the calculator filled in the figures.
    - **Two files:** `pairs.jsonl` holds TRL's three keys only, since TRL's documentation doesn't say what it does with extra columns. `pairs-meta.jsonl` holds each pair's source, labeller, ids and prompt kind, in the same order.
 

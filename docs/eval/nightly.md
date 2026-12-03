@@ -39,7 +39,7 @@ The night ran to the end without touching a step's cap: $0.3781 of $0.40.
 |---|---|---|---|
 | Correct | 0.65 | 0.50 to 0.80 | 40 |
 | Answered | 0.925 | 0.80 to 0.98 (exact) | 40 |
-| Faithful, doc and hybrid answers | 0.81 | 0.62 to 0.95 | 21 |
+| Faithful, doc and hybrid routes | 0.81 | 0.62 to 0.95 | 21 |
 | Routing accuracy | 1.00 | 0.97 to 1.00 (exact) | 138 |
 | SQL accuracy | 1.00 | 0.88 to 1.00 (exact) | 28 |
 
@@ -75,7 +75,7 @@ The schedule started on 12 November. Every night ran on Cerebras, with Groq's gp
 | 22 Nov | Full | 00:32 | $0.756 | 0.66 (100) | 0.91 (100) | 0.77 (52) | 0.99 | 1.00 |
 | 23 Nov | Slice | 01:00 | $0.357 | 0.62 (32) | 1.00 (32) | 0.79 (19) | 1.00 | 1.00 |
 
-Routing covers the routing set's 138 dev questions each night, and SQL the SQL set's 28.
+Routing covers the routing set's 138 dev questions each night, and SQL the SQL set's 28. Faithful counts the answers on the doc and hybrid routes ([Limits](#limits)).
 
 - **The slices cost as sized:** ten slices to 23 November cost $0.335 to $0.362, against the estimate of about $0.33, and their answers steps spent $0.156 to $0.179 of their $0.20 share. No step reached its cap.
 - **The same 32 questions scored 0.50 to 0.66 correct.** Fresh calls vary from night to night, and these differences are within the intervals. No night before 23 November drew a verdict: the first baseline is the full night of 22 November (below).
@@ -89,7 +89,7 @@ Routing covers the routing set's 138 dev questions each night, and SQL the SQL s
   - **What else was in the window.** Saturday's slice (about 52K; GitHub had started it at 00:56 UTC) and the live demo's calls, the canary's trial among them.
   - **When it stopped.** The night had used about 105K, 12 minutes before Saturday's slice began to leave the window.
   - **The provider's message stayed on the runner,** in the step's log.
-- **The fix: wait, with the same models (#119).** A step a model stops now exits 75 and runs again every ten minutes, for up to three hours a night, carrying on where it stopped. Production's fallback would have sent the small role to Cerebras's gpt-oss-120b, a different model, and a night is compared question by question with the baseline.
+- **The fix: wait, with the same models (#119).** A step a model stops now exits 75 and runs again every ten minutes, for up to three hours a night, carrying on where it stopped. Production's fallback would have sent the small role to Cerebras's gpt-oss-120b, a different model, and a night is compared question by question with the baseline. (Since 3 December 2026 every step exits 75 when a model call fails, the judges' and the SQL set's included, and each rerun's own time counts against the three hours as well as the pauses.)
 - **The baseline is now the full night of 22 November,** so slices draw verdicts from 23 November.
 
 ## The first baseline: the full night of 22 November
@@ -103,7 +103,7 @@ The full night answered all 100 dev questions and became the baseline (`nightly/
 |---|---|---|---|
 | Correct | 0.66 | 0.57 to 0.75 | 100 |
 | Answered | 0.91 | 0.85 to 0.96 | 100 |
-| Faithful, doc and hybrid answers | 0.77 | 0.65 to 0.88 | 52 |
+| Faithful, doc and hybrid routes | 0.77 | 0.65 to 0.88 | 52 |
 | Routing accuracy | 0.99 | 0.95 to 1.00 (exact) | 138 |
 | SQL accuracy | 1.00 | 0.88 to 1.00 (exact) | 28 |
 
@@ -127,7 +127,7 @@ On 32 questions a drop must reach about 25 points to show (Limits below), so thi
 The full night needed most of Groq's free daily quota for gpt-oss-20b, as expected, and waited twice for twenty minutes in all. On 16 November the owner had approved paid Cerebras for evaluation runs, if the full night of 22 November was cut short. It wasn't, so the nights keep Groq's free tier for the small role:
 
 - **It is production's model.** The deployed copilot runs its small role on Groq's gpt-oss-20b. Cerebras doesn't serve that model, so moving the role there would mean gpt-oss-120b, which production calls only as its paid fallback.
-- **The waiting works.** A full night has three hours of waiting, and the first needed twenty minutes.
+- **The waiting works.** A full night has three hours of waiting, and the first needed twenty minutes. (Since 3 December 2026 the three hours count each rerun's own time, not only the ten-minute pauses, so a night that keeps waiting ends within its job's time.)
 - **The slices keep their margin.** On Cerebras's gpt-oss-120b, the small role would add about $0.02 to a slice, and a typical slice would then cost about $0.37, 93% of its cap.
 
 If a full night is cut short again, the approved fallback stands: the small role moves to Cerebras's gpt-oss-120b for every night, the slice shrinks if the cap needs it, and a full night run by hand (at most $1.20) becomes the new baseline.
@@ -140,6 +140,7 @@ The nightly slices ran from 12 to 25 November: after the baseline, each drew a v
 
 - **One night.** The cost of a night varies with the length of the models' replies, and the first scheduled nights will show by how much. If a night is cut short, the slice shrinks again.
 - **A 32-question slice detects only large drops.** With the night's four tests adjusted together, a drop is significant only when at least 8 of the 32 questions change, all the same way: 25 points. On the Sunday run's 100 questions, 8 points can show. The slice's nights show the trend and catch a breakage; the full run is the finer test.
-- **The judges are models.** Their verdicts carry the caveats of [the judge guide](../concepts/llm-as-judge.md); the same judges grade every night, so the trend compares like with like.
+- **The judges are models.** Their verdicts carry the caveats of [the judge guide](../concepts/llm-as-judge.md); the same judges grade every night, so the trend compares like with like. Since 3 December 2026 each night records the judge and the faithfulness check that graded it (`instruments`), and correct is tested only against a baseline the same judge graded; a verdict the judge failed to give (`judge_error`) is left out of correct. The faithfulness check is prompt 2 from the night of 6 December, so the faithful line's nights before and after it weren't graded alike.
 - **The interval on faithfulness is wide,** since only the doc and hybrid answers cite pages (21 of 40).
+- **Faithful left out handed-on answers.** Until the night of 29 November a night counted the faithfulness of the doc and hybrid routes only, so the answers the data agent handed on to the doc agent were checked and paid for but left out: the faithful share read about 0.01 to 0.02 low on 14 of the 16 nights. The stored nights aren't re-scored; from the night of 6 December the share counts them.
 - **A Sunday needs most of a day's free quota.** A full night (about 174K tokens) and a day's canary (about 20K) come close to Groq's 200K for the small model, and the full night of 22 November waited twice. Heavy use of the demo the day before can still cut a full night short, and it then draws no verdict.
