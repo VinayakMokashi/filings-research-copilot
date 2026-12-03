@@ -194,10 +194,23 @@ class Section:
     supported: bool | None = None  # whether every sentence passed, before any cut
     dropped: list[str] = field(default_factory=list)  # sentences the check cut
     error: str | None = None
+    rate_limited: bool = False  # the error was a spent quota
 
     @property
     def answered(self) -> bool:
         return self.answer.answerable and bool(self.answer.text.strip())
+
+    @property
+    def failed(self) -> bool:
+        """Whether a call failed before the section was written, rather than its sources
+        falling short."""
+        return not self.answered and self.error is not None
+
+
+def unwritten(plan: SectionPlan, error: str, *, rate_limited: bool = False) -> Section:
+    """A section a failed call left empty, with the error."""
+    empty = Answer(plan.question, False, "", "", [], [], error=error)
+    return Section(plan, empty, error=error, rate_limited=rate_limited)
 
 
 # A citation as the answers write it: [2], or a list such as [1, 2] (as `citations` reads it).
@@ -263,8 +276,13 @@ class Brief:
 
     @property
     def missing(self) -> list[str]:
-        """The headings of the sections the brief couldn't answer."""
-        return [section.plan.heading for section in self.sections if not section.answered]
+        """The headings of the sections the filings didn't support."""
+        return [s.plan.heading for s in self.sections if not s.answered and not s.failed]
+
+    @property
+    def failed(self) -> list[str]:
+        """The headings of the sections a failed call left unwritten."""
+        return [section.plan.heading for section in self.sections if section.failed]
 
     def markdown(self) -> str:
         parts = [f"# {self.plan.title}"]
@@ -278,6 +296,12 @@ class Brief:
             parts.append(
                 "*Not covered, for lack of support in the filings: "
                 + "; ".join(self.missing)
+                + ".*"
+            )
+        if self.failed:
+            parts.append(
+                "*Not written, because a model or search call failed: "
+                + "; ".join(self.failed)
                 + ".*"
             )
         return "\n\n".join(parts)
@@ -368,6 +392,8 @@ class BriefCrew:
                 cut=len(section.dropped),
                 error=section.error,
             )
+        if all(section.rate_limited for section in sections):  # nothing written: try later
+            raise LLMError("Every section of the brief met a spent quota.", rate_limited=True)
         answered = [section for section in sections if section.answered]
         sources, maps = merge_sources(answered)
         texts = [
@@ -388,7 +414,9 @@ class BriefCrew:
         )
 
     def write_section(self, plan: SectionPlan) -> Section:
-        """One section: its specialist's answer to its question, checked and cut."""
+        """One section: its specialist's answer to its question, checked and cut. A call that
+        fails, or a writer's reply that isn't an answer, leaves it unwritten, with the error:
+        the brief names it apart from the sections its sources didn't support."""
         specialist = self.specialists[plan.route]
         lock = self._one_at_a_time.get(plan.route)
         try:
@@ -400,8 +428,9 @@ class BriefCrew:
         except LLMError as exc:
             if self.strict and exc.rate_limited:
                 raise
-            empty = Answer(plan.question, False, "", "", [], [], error=str(exc)[:300])
-            return Section(plan, empty, error=str(exc)[:300])
+            return unwritten(plan, str(exc)[:300], rate_limited=exc.rate_limited)
+        if answer.error is not None and not answer.answerable:
+            return Section(plan, answer, error=answer.error[:300])
         return self._check(plan, answer)
 
     def _check(self, plan: SectionPlan, answer: Answer) -> Section:

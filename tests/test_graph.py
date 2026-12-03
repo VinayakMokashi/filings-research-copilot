@@ -15,7 +15,7 @@ from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
 from qdrant_client.http.exceptions import ResponseHandlingException
 
-from copilot.agents.brief import Brief, BriefCrew
+from copilot.agents.brief import Answerer, Brief, BriefCrew
 from copilot.agents.build import postgres_checkpointer
 from copilot.agents.graph import NODES, Components, Turn, to_draft
 from copilot.agents.memory import recall
@@ -984,7 +984,17 @@ class FakeCrewSpecialist:
         return AgentAnswer(answer(self.text), Retrieval(["NETFLIX_2022_10K"], [], []))
 
 
-def brief_crew() -> BriefCrew:
+class FailingSpecialist:
+    """The doc agent or the hybrid for the crew, whose every call fails with `error`."""
+
+    def __init__(self, error: LLMError) -> None:
+        self.error = error
+
+    def answer(self, question: str) -> AgentAnswer:
+        raise self.error
+
+
+def brief_crew(doc: Answerer | None = None, hybrid: Answerer | None = None) -> BriefCrew:
     plan = {
         "title": "Netflix in 2022",
         "modules": ["risks", "results"],
@@ -996,12 +1006,36 @@ def brief_crew() -> BriefCrew:
     replies = [json.dumps(plan), json.dumps({"summary": "Competition is intense [1]."})]
     llm = FakeLLM(replies)
     return BriefCrew(
-        FakeCrewSpecialist("Netflix names intense competition as a risk [1]."),
-        FakeCrewSpecialist("The market for entertainment is competitive [1]."),
+        doc or FakeCrewSpecialist("Netflix names intense competition as a risk [1]."),
+        hybrid or FakeCrewSpecialist("The market for entertainment is competitive [1]."),
         llm,
         llm,
         workers=1,
     )
+
+
+def test_a_brief_names_a_section_a_failed_call_left_unwritten() -> None:
+    components = parts(["brief"])
+    timeout = LLMError("The strong model call failed: Timeout")
+    components.brief = brief_crew(hybrid=FailingSpecialist(timeout))
+
+    response = Copilot(components).ask("Write a brief on Netflix's 2022.", thread_id="t")
+
+    assert response["answered"] is True
+    assert (response["brief"]["missing"], response["brief"]["failed"]) == ([], ["Results"])
+    assert "Not written, because a model or search call failed: Results." in response["text"]
+    assert "Not covered" not in response["text"]
+
+
+def test_a_brief_whose_every_section_met_a_spent_quota_asks_to_try_later() -> None:
+    components = parts(["brief"])
+    spent = FailingSpecialist(LLMError("429", rate_limited=True))
+    components.brief = brief_crew(doc=spent, hybrid=spent)
+
+    response = Copilot(components).ask("Write a brief on Netflix's 2022.", thread_id="t")
+
+    assert response["answered"] is False
+    assert "try again later" in response["text"]
 
 
 def test_a_brief_comes_from_the_crew_with_its_sections_and_citations() -> None:
