@@ -653,7 +653,7 @@ def test_the_canary_summary_shows_a_false_answer_or_verdict_as_false() -> None:
 
 def triggers(name: str) -> dict[str, Any]:
     """A workflow's triggers: YAML 1.1 reads the key `on` as true."""
-    loaded = workflow(name)
+    loaded: dict[Any, Any] = workflow(name)
     found = loaded.get("on", loaded.get(True))
     assert isinstance(found, dict), name
     return found
