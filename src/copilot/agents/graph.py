@@ -652,6 +652,9 @@ def build_graph(
         answer = to_answer(record, state["standalone"])
         try:
             verdict = check_answer(parts.checker, answer)
+            if verdict.error is not None:  # JSON, but not the check's: no verdict at all
+                reason = f"The checker's reply doesn't fit the check: {verdict.error}"
+                raise LLMError(reason[:300], invalid_reply=True)
         except LLMError as exc:
             if parts.strict or not (exc.rate_limited or exc.invalid_reply):
                 raise
