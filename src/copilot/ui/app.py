@@ -32,7 +32,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from copilot.api.client import STEPS, CopilotClient, visitor_from_forwarded
+from copilot.api.client import STEPS, CopilotClient, PageUnavailableError, visitor_from_forwarded
 from copilot.config import Settings
 from copilot.eval.stats import exact_interval
 
@@ -55,6 +55,8 @@ RATING_NOTE = (
     "A rating keeps your question, this answer and how it was made, to improve the copilot. "
     "Nothing that identifies you is kept."
 )
+# A cited page the API couldn't serve; nothing is kept, so opening it again asks again
+UNAVAILABLE = "The page couldn't be loaded just now; close it and open it again to retry."
 RETRYABLE = ("doc", "hybrid")  # routes whose answers another model setting can write again
 PICKS = {"The first": "first", "The second": "second", "Neither": "neither"}
 # What the search page keeps (ADR-0038)
@@ -153,9 +155,21 @@ def client() -> CopilotClient:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def page(doc_name: str, number: int) -> dict[str, Any] | None:
+    """A cited page, kept for an hour, or None when the API has no such page. A failure
+    raises `PageUnavailableError`, and Streamlit keeps no raised exception, so the next
+    look at the page asks the API again."""
     # Signed like every other call: on Cloud Run the API is private.
     client = CopilotClient(API_URL, "ui-pages", id_token=SETTINGS.api_id_token)
     return client.source(doc_name, number)
+
+
+def page_text(doc_name: str, number: int) -> str:
+    """A cited page's text, or what to tell the reader when it can't be shown."""
+    try:
+        found = page(doc_name, number)
+    except PageUnavailableError:
+        return UNAVAILABLE
+    return found["text"] if found else "The page couldn't be loaded."
 
 
 def ask_page() -> None:
@@ -404,8 +418,7 @@ def show_sources(response: dict[str, Any]) -> None:
                 if response.get("sql"):
                     st.code(response["sql"], language="sql")
             elif st.toggle(label, key=f"source-{id(response)}-{citation['number']}"):
-                found = page(citation["doc_name"], int(citation["page"]))
-                st.text(found["text"] if found else "The page couldn't be loaded.")
+                st.text(page_text(citation["doc_name"], int(citation["page"])))
 
 
 def show_steps(events: list[dict[str, Any]]) -> None:
@@ -445,8 +458,7 @@ def search_page() -> None:
                 if position not in state.opened:
                     client().click(found["search_id"], position)
                     state.opened.add(position)
-                shown = page(result["doc_name"], int(result["page"]))
-                st.text(shown["text"] if shown else "The page couldn't be loaded.")
+                st.text(page_text(result["doc_name"], int(result["page"])))
 
 
 def results_page() -> None:
