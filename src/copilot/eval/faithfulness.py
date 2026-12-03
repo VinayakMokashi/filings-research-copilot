@@ -55,8 +55,12 @@ Return only a JSON object: {"sentences": [{"n": 1, "supported": true or false, \
 _END = re.compile(
     r"[.!?](?:\s*\[\d+(?:\s*,\s*\d+)*\])*(?=\s+[A-Z(\"'\N{LEFT DOUBLE QUOTATION MARK}]|\s*$)"
 )
-# A full stop after these is an abbreviation, not the end of a sentence.
-_ABBREVIATION = re.compile(r"(?:\b[A-Z]|\b(?:Inc|Corp|Co|Ltd|No|vs|approx|e\.g|i\.e))$")
+# A full stop after these is an abbreviation, not the end of a sentence: an initial ("U.S.",
+# "J. P. Morgan"), but not the letter of a form or a share class ("10-K.", "Class A."), and
+# a company's suffix, "vs." and the like. A bare "No." ends a sentence, as "Yes." does.
+_ABBREVIATION = re.compile(
+    r"(?:(?<![\w-])(?<!Class )(?<!Series )[A-Z]|\b(?:Inc|Corp|Co|Ltd|vs|approx|e\.g|i\.e))$"
+)
 
 
 @dataclass(frozen=True, slots=True)
