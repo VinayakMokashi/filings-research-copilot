@@ -53,3 +53,7 @@ The repository needs reproducible installs on Windows and Linux, fast feedback w
 - GitHub, *Security hardening for GitHub Actions* (pinning actions to a full-length commit SHA): https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions
 - Dependabot options reference: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 - gitleaks: https://github.com/gitleaks/gitleaks
+
+## Amendment (6 December 2026): commit ids allowed in the secret scan
+
+The scan reads every branch, `eval-history` included. From 4 December the canary's records there keep the live API's commit as `api_commit`, and gitleaks' generic rule took those 40-character commit ids for keys, which failed the scan and, with it, any deploy. `.gitleaks.toml` now has one allowlist, limited to that rule: a match is ignored only when it is the `api_commit` field holding exactly a commit id. Every other rule, and the generic rule on any other field, still applies.

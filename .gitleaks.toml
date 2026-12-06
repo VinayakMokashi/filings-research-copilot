@@ -29,3 +29,12 @@ id = "langfuse-secret-key"
 description = "Langfuse secret key"
 regex = '''\bsk-lf-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\b'''
 keywords = ["sk-lf-"]
+
+# A git commit id is 40 hex characters. The canary's records on eval-history keep the live
+# API's commit as "api_commit", and the generic rule takes that for a key because of the
+# "api" in its name. Only that field, holding exactly a commit id, is allowed.
+[[allowlists]]
+description = "Commit ids in the canary's api_commit field"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''api_commit["']?\s*:\s*["']?[0-9a-f]{40}\b''']
