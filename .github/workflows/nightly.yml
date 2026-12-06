@@ -31,9 +31,12 @@ concurrency:
 
 env:
   HISTORY_BRANCH: eval-history
-  # ADR-0024's evaluation setup: strong and fast on Cerebras, small on Groq.
+  # ADR-0024's evaluation setup, strong and fast on Cerebras. The small role ran on Groq's
+  # gpt-oss-20b until a second full run was cut short (6 December 2026); it now runs on
+  # Cerebras's gpt-oss-120b, as Cerebras has no 20b (ADR-0034's amendment).
   FRC_LLM_STRONG_MODEL: cerebras/gpt-oss-120b
   FRC_LLM_FAST_MODEL: cerebras/qwen-3.8-27b
+  FRC_LLM_SMALL_MODEL: cerebras/gpt-oss-120b
   FRC_LLM_TOKENS_PER_MINUTE: "25000"
   FRC_LOG_FORMAT: json
   HF_HUB_OFFLINE: "1" # the models come with the data bundle
