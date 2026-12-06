@@ -15,6 +15,23 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-06 · Maintenance · The weekly run cut short, and the small role on Cerebras
+- **Goal:** get this week's full run, the first graded by the fixed judge and the next baseline, after the run started by hand at 02:11 UTC was cut short.
+- **Done:**
+  - That run (Actions run 47596851556, at `1ec4d87`) answered 33 of the 100 questions. Its answers step then failed at the 34th on all 18 attempts in three hours, with "a model call kept failing". The other steps finished, and the night was kept as partial, with no verdict.
+  - The step's log stays on the runner, so the failing call's error isn't recorded. Groq's status page showed no incident, and the question passed when replayed on the laptop with the night's models. A night's disk cache makes a call that fails because of its prompt fail on every attempt; a long outage would read the same.
+  - The fallback the owner approved on 16 November for a second full night cut short now applies: the small role runs on Cerebras's gpt-oss-120b (#164), and a full run by hand became the new baseline.
+  - Dependabot's updates were merged while that run went, and deployed together: uv 0.13.12 (#161), and httpx 0.29.0 and LiteLLM 1.111.0 (#160).
+  - The report has [a new section](eval/nightly.md#a-second-full-night-cut-short-6-december), and ADR-0034 an amendment. The runbook, the online-evaluation guide, ADR-0036, the project page and the plan's decisions say where the small role runs now.
+- **Commands:** `gh run view 47596851556`; `gh workflow run nightly.yml -f set=full`; `gh pr merge --rebase` for #164, #161 and #160.
+- **Results:**
+  - The run by hand (Actions run 47615474873, at `e12ffb3`) answered all 100 questions in 1 hour 19 minutes, without a wait, for $0.829 of $1.20 (estimated: about $0.82). Its answers step spent $0.546 of its $0.60 share.
+  - Correct 0.63 (0.54 to 0.72), answered 0.92, faithful 0.80 on 56 answers, routing accuracy 0.99, SQL accuracy 1.00. Against 29 November: no drop on answered, routing or SQL, and no verdict on correct. It is the baseline now (`eval-history` `b31b7e3`).
+  - The deploy (CI run 47615509391, at `c98f8a4`) passed its smoke tests at 06:10 UTC. The API reports that commit and is ready on every check, and the MCP server's `search_filings` returns passages.
+- **Problems and fixes:** the cause of the failing call can't be confirmed from the public record. The fallback doesn't depend on it: it applies to any second full night cut short.
+- **Decisions:** [ADR-0034's amendment](decisions/0034-nightly-evaluation.md#amendment-6-december-2026-the-small-role-on-cerebras): every model a night calls is Cerebras's, about $3.60 a month.
+- **Next:** the weekly run of 13 December, the first tested on correct against this baseline. Its answers step has about a tenth of its share to spare.
+
 ### 2026-12-06 · Maintenance · The Qdrant Cloud keys replaced
 - **Goal:** replace the cluster's API keys after a security notice from Qdrant Cloud (4 December), which advised rotating them and checking the data, and make sure nothing in the collection changed.
 - **Done:**
