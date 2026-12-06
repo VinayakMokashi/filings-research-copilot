@@ -192,7 +192,7 @@ The next deploy sends the traffic to the newest revision again. To do that by ha
 
 ## Qdrant Cloud
 
-The doc agent's collection is copied from the local Qdrant to the free cluster. The cluster's address and its read-write key come from `.env`'s `CLOUD_QDRANT_URL` and `CLOUD_QDRANT_API_KEY`; the services get their keys from Secret Manager.
+The doc agent's collection is copied from the local Qdrant to the free cluster. The cluster's address and its read-write key come from `.env`'s `CLOUD_QDRANT_URL` and `CLOUD_QDRANT_API_KEY`; the services get their keys from Secret Manager. To replace the keys, see [Replacing the Qdrant Cloud keys](#replacing-the-qdrant-cloud-keys).
 
 ```bash
 uv run poe copy-collection --snapshot-to filings-research-copilot-backups
@@ -235,3 +235,21 @@ curl -s -X POST "https://billingbudgets.googleapis.com/v1/billingAccounts/$BA/bu
 ```
 
 **If it trips:** find the cause first (the dashboard's request counts), then lift it in the console (Billing → Budgets & alerts → the cap → Lift spend cap), or with a `PATCH` of `spendCap.inputState` to `AWAITING_NEXT_PERIOD` (`?updateMask=spendCap.inputState`). The services can take up to an hour to answer again. A cap resets by itself on the first of the month.
+
+## Replacing the Qdrant Cloud keys
+
+Create the new keys before you delete the old ones, so search stays up:
+
+1. In Qdrant Cloud's console, create a read-only key and a read-write key for the cluster, each with an expiry.
+2. Put them in `.env`: `CLOUD_QDRANT_READ_API_KEY` (read-only) and `CLOUD_QDRANT_API_KEY` (read-write).
+3. Add each one as a new version of its secret, `qdrant-read-api-key` and `qdrant-write-api-key`, as in [step 3](#3-add-the-secrets-values), without printing it.
+4. Run the Deploy workflow by hand ([How a release happens](#how-a-release-happens)) and watch it. A running instance keeps the key it read at start; the new revisions read the latest version. The weekly run reads the latest version each time, so it needs nothing.
+5. Check that the API's `/ready` reports Qdrant as OK, and that the MCP server's `search_filings` returns passages.
+6. Delete the old keys in the console, then disable the old secret versions.
+
+**If the old keys may have leaked,** delete them first instead. The cluster then refuses every request with HTTP 403 until step 5, so the doc and hybrid questions can't search, and the API's `/ready` fails. Disable the weekly run until search works again (`gh workflow disable nightly.yml`, later `enable`), or it records a false regression. Then compare the collection with the local copy:
+- the exact point count;
+- every point's id and payload against the local chunk files (a point's id comes from its chunk's content hash);
+- a sample of passages re-embedded and compared with the stored vectors.
+
+If anything differs, delete the collection on the cluster, then restore it as for a deleted cluster ([Qdrant Cloud](#qdrant-cloud), step 3). Delete it first, because `copy-collection` leaves alone a collection that already holds as many points as the local one.
