@@ -416,6 +416,7 @@ Already decided: public repository with an MIT licence ([ADR-0004](decisions/000
 | 2026-11-24 | The person check of the judge stays open | The owner's choice: the judge's reference labels come from a stronger model, and every report says so ([ADR-0014](decisions/0014-answer-judge.md)) |
 | 2026-11-25 | After Phase 10 the evaluation runs every Sunday, as a full run, instead of every night | The owner's choice at the close: with the build finished, a full run a week is the finer test, at about $3.30 a month against about $12 ([ADR-0034's amendment](decisions/0034-nightly-evaluation.md#amendment-25-november-a-full-run-every-sunday-after-phase-10)) |
 | 2026-11-25 | Phase 10 closed, and the project finished | The README, the project page and the write-up report measured numbers, each linked to its report; the demo was recorded on the live service, where it found a fault no test had caught: cited pages couldn't open on the live UI, fixed with a test and deployed with the test results |
+| 2026-12-06 | The nights' small role moves to Cerebras's gpt-oss-120b, and a full run by hand becomes the baseline | The fallback approved on 16 November for a second full night cut short: the full run of 6 December stopped at question 34 of 100 when a model call kept failing ([report](eval/nightly.md#a-second-full-night-cut-short-6-december), [ADR-0034's amendment](decisions/0034-nightly-evaluation.md#amendment-6-december-2026-the-small-role-on-cerebras)) |
 
 ## 11. Status tracker
 
