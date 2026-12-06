@@ -15,6 +15,27 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-06 · Maintenance · The Qdrant Cloud keys replaced
+- **Goal:** replace the cluster's API keys after a security notice from Qdrant Cloud (4 December), which advised rotating them and checking the data, and make sure nothing in the collection changed.
+- **Done:**
+  - The owner deleted the old keys in Qdrant Cloud's console as a precaution, before new ones existed. That included a cluster-management key left over from the cluster's creation. From then on the cluster refused every request with HTTP 403. The live demo's doc and hybrid questions couldn't search, and the API's `/ready` failed; SQL questions still worked.
+  - The weekly run was disabled by hand before its Sunday start, so it couldn't record a false regression against an index it couldn't reach.
+  - Two new keys (read-only and read-write, each expiring after a year) became new versions of `qdrant-read-api-key` and `qdrant-write-api-key`. A Deploy run by hand gave every service a new revision that reads them. Version 1 of both secrets is disabled.
+  - The collection was compared with the local copy it was built from, and its 2 November snapshot was checked.
+  - The weekly run was enabled again and run by hand. It is still that week's full run.
+  - The deploy runbook has a new section, [Replacing the Qdrant Cloud keys](runbooks/deploy.md#replacing-the-qdrant-cloud-keys): new keys first, the deploy, then the old keys deleted, plus what to do if they may have leaked.
+- **Commands:** `gcloud secrets versions add`; `gh workflow run deploy.yml`; `gh workflow disable nightly.yml`, later `gh workflow enable nightly.yml` and `gh workflow run nightly.yml -f set=full`; `gcloud secrets versions disable 1`.
+- **Results:**
+  - The outage was found at 01:43 UTC on 6 December. Deploy run 47596238648 at `1ec4d87` passed its smoke tests at 02:08 UTC. The API's `/ready` reports Qdrant as OK again, and the MCP server's `search_filings` returns passages.
+  - The new read-only key is refused a write.
+  - The cluster holds only `fb_page_bge-small`, with 23,585 points: the same ids as the local chunk files, and identical payloads. One SHA-256 over every id and payload matches on both sides.
+  - 256 passages, picked at random and re-embedded, gave the same dense vectors (cosine 1.000000) and identical sparse ones.
+  - The vector settings, the HNSW settings and the five payload indexes match the index card.
+  - The snapshot in the backups bucket hasn't changed since it was written on 2 November.
+- **Problems and fixes:** deleting the old keys before creating new ones kept search down until the deploy. The runbook's section creates the new keys first, unless the old ones may have leaked.
+- **Decisions:** none new.
+- **Next:** the weekly run's result, the new baseline. Then Dependabot's two updates, batched into one deploy.
+
 ### 2026-12-04 · Maintenance · The schedules kept on past GitHub's 60 days
 - **Goal:** keep the weekly run and the canary going through quiet months. GitHub turns off a public repository's scheduled workflows after 60 days without activity in it, and the last commit to `main` was on 3 December.
 - **Done:**
