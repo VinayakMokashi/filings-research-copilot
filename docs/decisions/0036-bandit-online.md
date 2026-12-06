@@ -68,7 +68,7 @@ After the canary's first day, and before the groups' rewards were compared, the 
 
 - **The window:** the canary's days from 15 to 22 November, not 15 to 28 November.
 - **The sample:** the canary asks twenty questions on the weekdays of 16 to 20 November and ten on the other days. The week asks 130 questions, against 140 in two weeks of ten, so the comparison keeps about the same power.
-- **The weekend stays at ten,** because Sunday's full nightly run needs most of Groq's free daily quota for the small role ([report](../eval/nightly.md#the-first-full-night-was-cut-short)), which the canary's answers also draw on.
+- **The weekend stays at ten,** because Sunday's full nightly run needs most of Groq's free daily quota for the small role ([report](../eval/nightly.md#the-first-full-night-was-cut-short)), which the canary's answers also draw on. (Since 6 December 2026 the Sunday run's small role is on Cerebras, so this reason no longer applies; the canary stays at ten a day.)
 - **The money:** about $0.09 a day on the days of twenty, from the first day's $0.044 for ten, inside the same $0.25 cap.
 - **The questions:** at twenty the rotation goes round unevenly. In the week, 20 questions are asked five times and 10 three times. Both groups draw from the same days and the same questions, so the comparison stays fair.
 - **Unchanged:** the arms, the coin flip, the policy, the rewards and the rule.
