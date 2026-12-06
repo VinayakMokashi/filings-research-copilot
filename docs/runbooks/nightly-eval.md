@@ -41,7 +41,7 @@ tar -xzf dist/api-data.tar.gz -C dist/nightly-data      # the bundle in infra/da
 cp -r data/raw/financebench/data dist/nightly-data/raw/financebench/
 
 export FRC_DATA_DIR=dist/nightly-data
-export FRC_LLM_STRONG_MODEL=cerebras/gpt-oss-120b FRC_LLM_FAST_MODEL=cerebras/qwen-3.8-27b
+export FRC_LLM_STRONG_MODEL=cerebras/gpt-oss-120b FRC_LLM_FAST_MODEL=cerebras/qwen-3.8-27b FRC_LLM_SMALL_MODEL=cerebras/gpt-oss-120b
 export FRC_LLM_TOKENS_PER_MINUTE=25000 HF_HUB_OFFLINE=1
 export FRC_QDRANT_URL=... FRC_QDRANT_API_KEY=...       # Qdrant Cloud, the read-only key
 uv run poe nightly-eval --set slice --budget 0.40 --out dist/nightly/<date>-slice
@@ -91,7 +91,7 @@ The issue lists each tested metric: the baseline, the night, the difference and 
 
 - **Which step.** The job summary lists each step's exit code and spend. A failed step's line names the class of the exception that ended its last attempt, whatever it is called (`decimal.InvalidOperation`, say), never its message: its log stays on the runner, since it could quote a question.
 - **A model stopped a step** (exit 75). Every step stops this way when a model call fails (a spent quota, an outage), the judge's, the faithfulness check's and the SQL set's included, and carries on where it stopped when run again. The step ran again every ten minutes until the night had waited three hours; each rerun's own time counts against the three hours too, so a night whose quota stays spent stops waiting in time to be kept as partial. The summary's "Run again" column counts the reruns.
-  - The error reads "a model's quota stayed spent" (most likely Groq's free quota for the small model) or "a model call kept failing" (an outage), from the last attempt's output.
+  - The error reads "a model's quota stayed spent" (until 6 December 2026, most likely Groq's free quota for the small model) or "a model call kept failing", from the last attempt's output. The second is an outage, or a call that fails because of what it is sent: the night's disk cache replays every call before it, so such a call fails on every attempt ([6 December](../eval/nightly.md#a-second-full-night-cut-short-6-december)).
   - The night is partial and draws no verdict. Nothing needs doing unless it repeats.
   - A rerun the same day meets the same quota.
 - **Reproduce it** on the laptop with the same commit (above), where the step's log is at hand.
@@ -115,6 +115,6 @@ GitHub turns off a public repository's scheduled workflows after 60 days without
 
 ## Costs
 
-- **Each night's cost** is in its file (`spent_usd`, and `spent_by_model`). Groq's free calls count at list price there.
+- **Each night's cost** is in its file (`spent_usd`, and `spent_by_model`). Groq's free calls (the small role's, until 6 December 2026) count at list price there.
 - **The page** shows the month's Cerebras spend.
 - **Cerebras's own console** has the bill. The nightly run, the bandit and the paid fallback all spend from the same key, so its total covers all three.
