@@ -85,9 +85,9 @@ def steps(run: str, results_dir: Path, ids_file: Path | None = None) -> list[Ste
     ids = ("--ids", str(ids_file)) if ids_file is not None else ()
     routing = ("--router", "llm", "--role", "strong", "--run", f"{run}-routing")
     return [
-        Step("answers", 0.50, "scripts/run_copilot.py", ("--run", run, *ids, *results)),
-        Step("judge", 0.57, "scripts/judge_answers.py", ("--run", run, *results)),
-        Step("faithfulness", 0.65, "scripts/check_faithfulness.py", ("--run", run, *results)),
+        Step("answers", 0.55, "scripts/run_copilot.py", ("--run", run, *ids, *results)),
+        Step("judge", 0.62, "scripts/judge_answers.py", ("--run", run, *results)),
+        Step("faithfulness", 0.70, "scripts/check_faithfulness.py", ("--run", run, *results)),
         Step("routing", 0.82, "scripts/run_router.py", (*routing, *results)),
         Step("sql", 1.0, "scripts/run_sql_agent.py", ("--run", f"{run}-sql", *results)),
     ]
