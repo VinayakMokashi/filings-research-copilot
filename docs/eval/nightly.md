@@ -51,7 +51,7 @@ The night ran to the end without touching a step's cap: $0.3781 of $0.40.
 $0.378 fits the cap, but with 5.5% to spare. Fresh calls vary from night to night, and a night that reached a step's cap would be cut short and draw no verdict. So, as ADR-0034 says, the slice shrinks and the cap stays:
 
 - **32 questions,** drawn the same way (13 data, 11 doc and 8 hybrid by route; 10 metrics, 11 domain and 11 novel questions by type), 21 of them among the measured 40. A night should cost about $0.33, about 82% of the cap.
-- **The steps' shares** follow the measured costs: 50%, 57%, 65%, 82% and 100% of the cap. Each step has room above what it spent here, and a step that spends less leaves the rest to the steps after it.
+- **The steps' shares** follow the measured costs: 50%, 57%, 65%, 82% and 100% of the cap (55%, 62% and 70% for the first three since 7 December 2026, [below](#more-room-for-the-answers-7-december)). Each step has room above what it spent here, and a step that spends less leaves the rest to the steps after it.
 - **A full run** (all 100 questions, on Sundays) should cost about $0.75 of its $1.20.
 - **A month** should cost about $12, under the $15 the caps allow.
 
@@ -174,3 +174,22 @@ The run by hand started at 05:57 UTC on `e12ffb3` and answered all 100 questions
 - **Correct drew no verdict.** This is the first full run graded by the judge as fixed on 3 December, and the baseline of 29 November predates the record of what graded a night ([ADR-0034's amendment of 3 December](../decisions/0034-nightly-evaluation.md#amendment-3-december-2026-like-for-like-and-a-failure-kept-apart)). From 13 December correct is tested against this run.
 - **Not like for like with the nights before.** Besides the judge, the small model changed, so the answer check now runs on the writer's own model, and faithful uses the check's prompt 2 and counts handed-on answers (Limits above).
 - **The slice stays at 32 questions,** since none is scheduled. On Cerebras's gpt-oss-120b the small role adds about $0.02 to a slice, so a slice by hand would cost about $0.36 to $0.39 of its $0.40, and its answers step about $0.18 to $0.20 of its $0.20 share. Before a slice runs again it shrinks: 28 questions would keep the margin 32 had.
+
+## More room for the answers: 7 December
+
+The new baseline's answers step spent $0.546 of its $0.60 share, so answers that cost about a tenth more would cut a week's run short at that cap. On 7 December the owner approved three changes, deployed together ([ADR-0034's amendment](../decisions/0034-nightly-evaluation.md#amendment-7-december-2026-more-room-for-the-answers-and-why-a-step-failed)).
+
+| Step | Share | A full run's cap by the step's end | The step's own cost: 22 Nov, 29 Nov, 6 Dec |
+|---|---|---|---|
+| Answers | 50%, now 55% | $0.60, now $0.66 | $0.482, $0.473, $0.546 |
+| Judge | 57%, now 62% | $0.684, now $0.744 | $0.066, $0.066, $0.067 |
+| Faithfulness | 65%, now 70% | $0.78, now $0.84 | $0.081, $0.090, $0.087 |
+| Routing | 82% | $0.984 | $0.059, $0.058, $0.059 |
+| SQL | 100% | $1.20 | $0.069, $0.069, $0.070 |
+
+- **The answers** get about a fifth more than they cost on 6 December, the first full run to pay for the small role.
+- **The judge and the faithfulness check** rise with them, so after answers that reach their cap they keep the room they had: $0.084 and about $0.113, against their highest costs above ($0.067 and $0.090). Routing and SQL then keep about $0.167 and $0.324, and the run costs about $0.95.
+- **A slice by hand** may now spend $0.22 on its answers instead of $0.20, but it would still cost about $0.36 to $0.39 of its $0.40, so it still shrinks to 28 questions before it runs again.
+- **Why a step failed.** A failed step's record now keeps the model its failing call was made to and the class of the provider's error (`model`, `error_type`), never the message, so a night cut short like the scheduled one of 6 December says which call kept failing and how ([runbook](../runbooks/nightly-eval.md)).
+- **An unreadable check** lets the answer go on unchecked, as in the API, instead of stopping the run at the same question on every attempt, and the night counts such answers (`unchecked`) ([ADR-0019's amendment](../decisions/0019-validator-loop.md#amendment-7-december-2026-an-unreadable-check-no-longer-stops-an-evaluation)). A spent quota or a failed call still stops it.
+- **The baseline stays** the run of 6 December, in which every cited answer was checked. The week's full run of 13 December is the first with these changes and the first tested on correct.
