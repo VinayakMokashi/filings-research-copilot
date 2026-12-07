@@ -66,6 +66,7 @@ The project page draws the trend from `history.jsonl`. A partial night (cut shor
 - **Correct, like for like.** Correct is tested only against a baseline the same judge graded. The baseline of 29 November predates the `instruments` record, so the full night of 6 December draws no verdict on correct and, when complete, becomes the first baseline with it.
 - **The judge's failures.** A verdict the judge failed to give (a reply it couldn't read, or cut off) is kept as `judge_error` and left out of correct; the summary counts them (`judge_errors`).
 - **Faithful.** The share counts every answer the doc agent or the hybrid wrote, those the data agent handed on to the doc agent included. The nights to 29 November counted the doc and hybrid routes only, reading about 0.01 to 0.02 low on 14 of the 16 nights; they aren't re-scored. The faithfulness check is prompt 2 from the night of 6 December.
+- **Unchecked answers.** Since 7 December 2026 a cited answer whose check's reply couldn't be read goes on unchecked, as in the API, instead of stopping the run; the summary counts them (`unchecked`; the job summary says "not recorded" for older nights), and each question's row in `runs/<date>-<set>.json` says whether its answer was. The run of 6 December, the baseline, had none. If a night counts more than one or two, replay those questions on the laptop with the night's models and look at the check's replies before changing anything.
 
 ## Drift
 
@@ -89,9 +90,9 @@ The issue lists each tested metric: the baseline, the night, the difference and 
 
 ## When a night fails
 
-- **Which step.** The job summary lists each step's exit code and spend. A failed step's line names the class of the exception that ended its last attempt, whatever it is called (`decimal.InvalidOperation`, say), never its message: its log stays on the runner, since it could quote a question.
+- **Which step.** The job summary lists each step's exit code and spend. A failed step's line names the class of the exception that ended its last attempt, whatever it is called (`decimal.InvalidOperation`, say), never its message: its log stays on the runner, since it could quote a question. Since 7 December 2026, when a model call stopped the step, the "Why it failed" column also names that call's model and the class of the provider's error (`model` and `error_type` in the night's record), each kept only when it reads as a plain model id or class name.
 - **A model stopped a step** (exit 75). Every step stops this way when a model call fails (a spent quota, an outage), the judge's, the faithfulness check's and the SQL set's included, and carries on where it stopped when run again. The step ran again every ten minutes until the night had waited three hours; each rerun's own time counts against the three hours too, so a night whose quota stays spent stops waiting in time to be kept as partial. The summary's "Run again" column counts the reruns.
-  - The error reads "a model's quota stayed spent" (until 6 December 2026, most likely Groq's free quota for the small model) or "a model call kept failing", from the last attempt's output. The second is an outage, or a call that fails because of what it is sent: the night's disk cache replays every call before it, so such a call fails on every attempt ([6 December](../eval/nightly.md#a-second-full-night-cut-short-6-december)).
+  - The error reads "a model's quota stayed spent" (until 6 December 2026, most likely Groq's free quota for the small model) or "a model call kept failing", from the last attempt's output. The second is an outage, or a call that fails because of what it is sent: the night's disk cache replays every call before it, so such a call fails on every attempt ([6 December](../eval/nightly.md#a-second-full-night-cut-short-6-december)). Since 7 December 2026 the error's class tells them apart: `InternalServerError`, `ServiceUnavailableError`, `APIConnectionError` or `Timeout` is an outage or a network fault, `BadRequestError` a call the provider refused for what it was sent, such as a reply that isn't the JSON the call asked for, and `LLMError` with no model a reply the copilot couldn't use, such as one with no choices.
   - The night is partial and draws no verdict. Nothing needs doing unless it repeats.
   - A rerun the same day meets the same quota.
 - **Reproduce it** on the laptop with the same commit (above), where the step's log is at hand.
@@ -109,7 +110,7 @@ GitHub turns off a public repository's scheduled workflows after 60 days without
 ## Change it
 
 - **The slice:** `uv run poe nightly-slice --size N`, then commit `eval/nightly/slice.json`. Comparisons with the last full run still hold, since every slice question is a dev question.
-- **The steps' shares:** `copilot.eval.nightly.steps`.
+- **The steps' shares:** `copilot.eval.nightly.steps` (55%, 62%, 70%, 82% and 100% of the cap since 7 December 2026). A step's room is what the steps before it leave, so check each later step's room against its highest cost in recent nights first ([report](../eval/nightly.md#more-room-for-the-answers-7-december)).
 - **The caps** were set by the owner (ADR-0034). Raising one needs the owner's yes; when a night costs more than its cap, shrink the slice instead.
 - **Stop it:** `gh workflow disable nightly.yml`; `gh workflow enable nightly.yml` starts it again. The keepalive leaves a workflow turned off by hand as it is.
 
