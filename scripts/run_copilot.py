@@ -21,10 +21,13 @@ what the validator changed on the same questions. When every question is done,
 eval/results/copilot/<run>/<split>/ gets the agent metrics: steps per task, tool success,
 cost and time per task, by route.
 
-`--lenient` answers as the API does when a model's reply is unreadable: a check whose
-reply the provider refuses as invalid JSON lets the answer pass unchecked, and the record's
-`validation` says so. It is for a question whose check fails that way every time, which a
-strict run can never finish; a spent quota still stops the run.
+A check whose reply can't be read (JSON that doesn't parse, or that misses the check's form)
+lets the answer pass unchecked, as the API does, and the record's `validation` says so; a
+strict run stops only on a spent quota or a failed call. `--lenient` goes further, as the API
+does: a specialist whose reply the provider refuses as invalid JSON gives the "ask again"
+reply, and a check or a revision whose call fails leaves the answer unchecked or cut. It is
+for a question that fails one of those ways every time, which a strict run can never finish;
+a spent quota still stops the run.
 
 Usage (needs Qdrant, the facts database and GROQ_API_KEY):
   uv run poe run-copilot --run copilot-v1
@@ -204,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--lenient",
         action="store_true",
-        help="as the API: an unreadable reply lets the answer pass unchecked",
+        help="as the API: an unreadable reply, or a failed check or revision, doesn't stop it",
     )
     parser.add_argument("--results-dir", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)

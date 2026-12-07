@@ -608,13 +608,30 @@ def test_an_unreadable_check_lets_the_answer_pass_unchecked() -> None:
     assert events[-1]["validation"] == {"checked": False}
 
 
-def test_a_strict_run_stops_on_an_unreadable_check() -> None:
+def test_a_strict_run_lets_an_unreadable_check_pass_unchecked_too() -> None:
     pilot = copilot(["doc"], checker=FakeLLM(unreadable), writer=FakeLLM([]), strict=True)
+
+    events = list(pilot.stream("What risks does Netflix name?", thread_id="t"))
+
+    noted = [e["event"] for e in events if e["type"] == "event" and e["node"] == "validate"]
+    assert noted == ["unreadable"]
+    assert events[-1]["answered"] is True
+    assert events[-1]["validation"] == {"checked": False}
+    held = pilot.graph.get_state({"configurable": {"thread_id": "t"}}).values["validation"]
+    assert held == {"checked": False, "error": "the checker's reply was unreadable"}
+
+
+def quota_spent(messages: Sequence[Message], role: ModelRole) -> str:
+    raise LLMError("The small model call failed: RateLimitError", rate_limited=True)
+
+
+def test_a_strict_run_still_stops_on_a_check_whose_quota_is_spent() -> None:
+    pilot = copilot(["doc"], checker=FakeLLM(quota_spent), writer=FakeLLM([]), strict=True)
 
     with pytest.raises(LLMError) as raised:
         pilot.ask("What risks does Netflix name?", thread_id="t")
 
-    assert raised.value.invalid_reply
+    assert raised.value.rate_limited
 
 
 OFF_SCHEMA = [
@@ -642,13 +659,15 @@ def test_a_check_reply_off_the_schema_lets_the_answer_pass_unchecked(reply: str)
     assert events[-1]["validation"] == {"checked": False}
 
 
-def test_a_strict_run_stops_on_a_check_reply_off_the_schema() -> None:
-    pilot = copilot(["doc"], checker=FakeLLM([OFF_SCHEMA[0]]), writer=FakeLLM([]), strict=True)
+def test_a_strict_run_lets_a_check_reply_off_the_schema_pass_unchecked_too() -> None:
+    writer = FakeLLM([])
+    pilot = copilot(["doc"], checker=FakeLLM([OFF_SCHEMA[0]]), writer=writer, strict=True)
 
-    with pytest.raises(LLMError) as raised:
-        pilot.ask("What risks does Netflix name?", thread_id="t")
+    response = pilot.ask("What risks does Netflix name?", thread_id="t")
 
-    assert raised.value.invalid_reply
+    assert writer.calls == []
+    assert response["answered"] is True
+    assert response["validation"] == {"checked": False}
 
 
 def timed_out(messages: Sequence[Message], role: ModelRole) -> str:

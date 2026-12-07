@@ -175,9 +175,9 @@ class Components:
     `strict=True` lets a rate-limited model call stop the run, for batch evaluations that
     resume later; otherwise the reply asks the user to try again. `checker` checks cited
     answers on the `small` role and `writer` revises them on the `strong` role; without
-    both, answers pass unchecked. Outside a strict run, an answer also passes unchecked, or
-    keeps no notes, when the checker or the notes model is refused or replies with JSON
-    that doesn't parse, or fails in any other way; a store that fails costs only the notes.
+    both, answers pass unchecked. An answer also passes unchecked, in any run, when the checker
+    replies with JSON that doesn't parse or misses the check's form; outside a strict run, also
+    when the checker is refused or fails, and a failed notes model or store costs only the notes.
     A writer that fails stops the revising, and the answer is cut to the sentences its
     check verified. `rewriter` makes follow-ups standalone; `notes` and `store` keep notes
     about the user across conversations, when both are set. `brief` writes briefs; without
@@ -790,9 +790,9 @@ def build_graph(
                 reason = f"The checker's reply doesn't fit the check: {verdict.error}"
                 raise LLMError(reason[:300], invalid_reply=True)
         except LLMError as exc:  # the check is optional: the answer goes out unchecked
-            if parts.strict:
-                raise
             event, error = failure(exc)
+            if parts.strict and event != "unreadable":  # a spent quota or a failed call
+                raise
             emit("validate", event, error=error)
             return {"validation": {"checked": False, "error": CHECK_FAILED[event]}}
         revisions = state.get("revisions", 0)
