@@ -246,7 +246,13 @@ class LLMGateway:
             invalid_reply=invalid_reply,
         )
         message = self._redact(f"The {role} model call failed: {type(exc).__name__}: {exc}")
-        return LLMError(message, rate_limited=rate_limited, invalid_reply=invalid_reply)
+        return LLMError(
+            message,
+            rate_limited=rate_limited,
+            invalid_reply=invalid_reply,
+            model=role_models(self._settings)[role],
+            error_type=type(exc).__name__,
+        )
 
     def _redact(self, text: str) -> str:
         for secret in self._secrets:
