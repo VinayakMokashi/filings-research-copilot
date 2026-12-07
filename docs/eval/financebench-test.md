@@ -64,7 +64,7 @@ The validator checked the 31 answers from the doc and hybrid routes, the handed-
 
 Against the drafts it changed 4 verdicts, all on revised answers: 3 wrong drafts ended as declines, and 1 right draft became wrong. The difference, −0.02 (−0.06 to +0.00), is within chance (p = 1.00), as on dev (−0.02, p = 0.50), where it also turned 2 wrong drafts into declines.
 
-**One question needed more than one run.** Its revised answer's check came back unreadable twelve times over three runs: Groq refused the checker's reply as invalid JSON, at temperature 0, and a strict run stops so it can resume. A fourth run, with `--lenient`, would have let the answer pass unchecked, as the live API does. That run got a readable reply on a retry, so the answer was checked like the rest, and no answer went out unchecked.
+**One question needed more than one run.** Its revised answer's check came back unreadable twelve times over three runs: Groq refused the checker's reply as invalid JSON, at temperature 0, and a strict run stops so it can resume. A fourth run, with `--lenient`, would have let the answer pass unchecked, as the live API does. That run got a readable reply on a retry, so the answer was checked like the rest, and no answer went out unchecked. Since 7 December 2026 a strict run lets an answer whose check is unreadable go on unchecked too, and counts it.
 
 ### Faithfulness
 
