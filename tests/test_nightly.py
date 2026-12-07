@@ -24,7 +24,7 @@ from copilot.eval.nightly import (
 from copilot.eval.report import RETRY_LATER
 
 ALLOWED = {"id", "question_type", "route", "answered", "correct", "faithful", "revised"}
-ALLOWED |= {"handed_on", "cost_usd", "seconds", "similarity", "judge_error"}
+ALLOWED |= {"handed_on", "cost_usd", "seconds", "similarity", "judge_error", "unchecked"}
 
 
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -152,6 +152,29 @@ def test_a_verdict_the_judge_failed_to_give_is_no_verdict_and_no_regression(
         summary([{"seconds": 1.0, "cost_usd": 0.0, "judge_error": None}], [], [])["judge_errors"]
         is None
     )  # a judge that doesn't record its errors
+
+
+def test_a_night_counts_the_cited_answers_that_went_out_unchecked(tmp_path: Path) -> None:
+    run, results = "nightly-2026-12-13-full", tmp_path / "results"
+    cited = {"question_type": "novel-generated", "route": "doc", "kind": "doc",
+             "answerable": True, "revisions": 0, "handoff": None, "cost_usd": 0.004,
+             "seconds": 3.0}  # fmt: skip
+    unreadable = {"checked": False, "error": "the checker's reply was unreadable"}
+    write_jsonl(
+        tmp_path / "answers.jsonl",
+        [
+            {"id": "a"} | cited | {"validation": unreadable},
+            {"id": "b"} | cited | {"validation": {"checked": True, "faithful": True}},
+            {"id": "c"} | cited | {"kind": "data", "validation": {"checked": False}},
+            {"id": "d"} | cited,  # a night from before answers kept their validation
+        ],
+    )
+
+    rows = copilot_rows(tmp_path / "answers.jsonl", results, run, ["a", "b", "c", "d"])
+
+    assert [row["unchecked"] for row in rows] == [1.0, 0.0, None, None]  # data cites no page
+    assert summary(rows, [], [])["unchecked"] == 1
+    assert summary(rows[2:], [], [])["unchecked"] is None  # nothing that says
 
 
 def test_a_finished_set_keeps_its_scores_and_the_fields_asked_for(tmp_path: Path) -> None:

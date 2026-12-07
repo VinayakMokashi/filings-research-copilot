@@ -235,6 +235,16 @@ def _judge_error(verdict: Mapping[str, Any] | None) -> float | None:
     return float(bool(verdict["judge_error"]))
 
 
+def _unchecked(answer: Mapping[str, Any]) -> float | None:
+    """1.0 when an answer went out without its sentence check, 0.0 when it was checked; None
+    when its record doesn't say. A night's run is strict, so a cited answer goes out
+    unchecked only when the check's reply couldn't be read (since 7 December 2026)."""
+    validation = answer.get("validation")
+    if not isinstance(validation, Mapping) or "checked" not in validation:
+        return None
+    return float(not validation["checked"])
+
+
 def copilot_rows(
     answers_file: Path, results_dir: Path, run: str, ids: Sequence[str]
 ) -> list[dict[str, Any]]:
@@ -246,7 +256,9 @@ def copilot_rows(
 
     A verdict the judge failed to give (its reply couldn't be read, which the judge counts
     as incorrect) says nothing about the answer: it is kept as `judge_error` and left out
-    of `correct`, so a judge failure never reads as the copilot's regression."""
+    of `correct`, so a judge failure never reads as the copilot's regression. An answer
+    that cites pages also says whether it went out `unchecked`, so a rise in answers whose
+    check couldn't be read shows in the night's summary."""
     answers = {row["id"]: row for row in _jsonl(answers_file)}
     judged = _items(results_dir, "correctness", run)
     checked = _items(results_dir, "faithfulness", run)
@@ -268,6 +280,7 @@ def copilot_rows(
                 "correct": None if verdict is None or judge_error else float(verdict["correct"]),
                 "judge_error": judge_error,
                 "faithful": float(check["faithful"]) if cites and check is not None else None,
+                "unchecked": _unchecked(answer) if cites else None,
                 "revised": float(answer.get("revisions", 0) > 0),
                 "handed_on": float(answer.get("handoff") is not None),
                 "cost_usd": round(float(answer.get("cost_usd") or 0.0), 6),
@@ -310,12 +323,15 @@ def summary(
     sql: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
     """The night's headline numbers, each with its 95% interval and the questions behind it,
-    and how many verdicts the judge failed to give (None when its rows don't say)."""
+    how many verdicts the judge failed to give, and how many cited answers went out without
+    their check (each None when the rows don't say)."""
     seconds = sorted(float(row["seconds"]) for row in copilot)
     errors = [row["judge_error"] for row in copilot if row.get("judge_error") is not None]
+    unchecked = [row["unchecked"] for row in copilot if row.get("unchecked") is not None]
     return {
         "correct": _mean(copilot, "correct"),
         "judge_errors": round(sum(errors)) if errors else None,
+        "unchecked": round(sum(unchecked)) if unchecked else None,
         "answered": _mean(copilot, "answered"),
         "faithful": _mean(copilot, "faithful"),
         "routing_accuracy": _mean(routing, "accuracy"),
