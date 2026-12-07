@@ -15,6 +15,19 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-07 · Maintenance · The demo's speed, the test report's systems, and a scope error in the 3 December recording
+- **Goal:** three findings from a check of the project page against the repository: the demo video's caption, a line of the held-out test report, and the answer in the demo recorded on 3 December.
+- **Done:**
+  - **The caption's speed.** The project page said the 25 November video shows the wait for the answer "four times faster". Matching the video's frames to the recording's shows the middle of the wait played at twice the speed: the 25-second wait takes about 14 seconds on screen, and the rest plays in real time. The caption says so now, within its line.
+  - **The test report's systems.** Its setup said the agents were unchanged since `fb4158f`, which stopped being true on 3 December. It now says the systems were built at `fb4158f`, before the code fixes of 3 December 2026 that the live service has run since `a3a25d6`.
+  - **The 3 December recording's answer** gives the $94 million rise in the R&D of Boeing's unallocated items (the 2022 10-K's PDF page 26) as the company's, whose R&D rose $603 million (PDF page 28). The parsed pages confirm both figures. The recorded trace shows the hybrid split the question, with a reasons half that dropped the 2018-to-2022 frame, and searched a second time. A replay on the laptop shows why: the first search finds neither page, so the writer says the reason is missing, and the second search, across Boeing's filings, brings both pages to the writer, which chose page 28 that time. The check passes the recorded answer, since each sentence matches the page it cites. The 25 November recording's answer took its reason for the rise from the same page.
+  - The owner chose to record the error and keep the footage: the validator guide's pitfalls and the footage's line in `TODO.md` note it. No fix was made.
+- **Commands:** `ffprobe` and frame matching on `docs/site/media/demo.mp4` against the 25 November recording's frames; a dense search for the reasons question (no model calls); one replay of the question through the hybrid on Groq's free tier; the FinanceBench overlap check on the new lines.
+- **Results:** in the video, the question is sent at 8.7 s and the answer appears at 22.3 s, against 8.7 s and 33.0 s in the recording, and the two stay 10.7 s apart to the end, so the middle of the wait (20.7 s) took about 10 s. For the reasons question alone, the two pages rank 19th and 23rd of 60 chunks, outside the 3,000-token context.
+- **Problems and fixes:** none.
+- **Decisions:** the owner's: keep the 3 December recording as it is, with its error noted; no fix for now.
+- **Next:** the weekly run of 13 December.
+
 ### 2026-12-07 · Maintenance · More room for the answers, and why a step failed
 - **Goal:** the three changes the owner approved on 7 December, in one pull request and one deploy before the weekly run of 13 December: more room for a night's answers, a failed step's model and error type in the public record, and a check whose reply can't be read no longer stopping a batch run.
 - **Done:**
@@ -23,7 +36,7 @@ A dated journal of every working session, newest first. Each entry uses this tem
   - In a strict run, the `validate` node lets an answer whose check's reply can't be read go on unchecked, as the API does; a spent quota or a failed call still stops the run. A night's rows say whether each cited answer went out unchecked, and its summary and job summary count them (`unchecked`).
   - `run_copilot.py`'s `--lenient` text says what it still adds. ADR-0019 and ADR-0034 have amendments, and the nightly report [a new section](eval/nightly.md#more-room-for-the-answers-7-december); the runbook and the validator, online-evaluation and gateway guides say what changed.
 - **Commands:** `uv run --no-sync poe check`; `uvx --from actionlint-py actionlint`; the job summary's jq expressions run on the 6 December nights' records with `gh api --jq`.
-- **Results:** 1,081 tests pass (1,075 before), mypy is clean on 284 files, and actionlint passes. With the new shares, answers that reach their $0.66 cap still leave the judge and the faithfulness check the room they had ($0.084 and about $0.113), against their highest costs in the three complete full runs ($0.067 and $0.090).
+- **Results:** 1,081 tests pass (1,075 before), mypy is clean on 284 files, and actionlint passes. Merged as #167 (`1591f9a` to `751eabb`); the deploy (CI run 47741389535) passed its smoke tests at 03:27 UTC, and the live API reports `751eabb` and is ready on every check. With the new shares, answers that reach their $0.66 cap still leave the judge and the faithfulness check the room they had ($0.084 and about $0.113), against their highest costs in the three complete full runs ($0.067 and $0.090).
 - **Problems and fixes:** a new test's byte offsets came out wrong on Windows, which writes text with CRLF line ends; the test writes its log with `
 ` line ends.
 - **Decisions:** [ADR-0034's amendment](decisions/0034-nightly-evaluation.md#amendment-7-december-2026-more-room-for-the-answers-and-why-a-step-failed) and [ADR-0019's](decisions/0019-validator-loop.md#amendment-7-december-2026-an-unreadable-check-no-longer-stops-an-evaluation). The nights' answer check stays on the writer's own model, gpt-oss-120b.
