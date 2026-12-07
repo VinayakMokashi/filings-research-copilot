@@ -15,6 +15,20 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-07 · Maintenance · More room for the answers, and why a step failed
+- **Goal:** the three changes the owner approved on 7 December, in one pull request and one deploy before the weekly run of 13 December: more room for a night's answers, a failed step's model and error type in the public record, and a check whose reply can't be read no longer stopping a batch run.
+- **Done:**
+  - The night's shares: answers 50% to 55% of the cap, the judge 57% to 62% and the faithfulness check 65% to 70%. Routing and SQL keep 82% and 100%, and the full run its $1.20 (`copilot.eval.nightly.steps`).
+  - `LLMError` names the role's model and the class of the provider's error (`model`, `error_type`), which the gateway sets. Each step prints the two on one line as a model call stops it (`copilot.eval.report.stopped_by`), never the message. `nightly.failure` reads that line from the last attempt's output and keeps each value only when it reads as a plain model id or class name. A failed step's record, the run's printed lines and the job summary's new "Why it failed" column show them.
+  - In a strict run, the `validate` node lets an answer whose check's reply can't be read go on unchecked, as the API does; a spent quota or a failed call still stops the run. A night's rows say whether each cited answer went out unchecked, and its summary and job summary count them (`unchecked`).
+  - `run_copilot.py`'s `--lenient` text says what it still adds. ADR-0019 and ADR-0034 have amendments, and the nightly report [a new section](eval/nightly.md#more-room-for-the-answers-7-december); the runbook and the validator, online-evaluation and gateway guides say what changed.
+- **Commands:** `uv run --no-sync poe check`; `uvx --from actionlint-py actionlint`; the job summary's jq expressions run on the 6 December nights' records with `gh api --jq`.
+- **Results:** 1,081 tests pass (1,075 before), mypy is clean on 284 files, and actionlint passes. With the new shares, answers that reach their $0.66 cap still leave the judge and the faithfulness check the room they had ($0.084 and about $0.113), against their highest costs in the three complete full runs ($0.067 and $0.090).
+- **Problems and fixes:** a new test's byte offsets came out wrong on Windows, which writes text with CRLF line ends; the test writes its log with `
+` line ends.
+- **Decisions:** [ADR-0034's amendment](decisions/0034-nightly-evaluation.md#amendment-7-december-2026-more-room-for-the-answers-and-why-a-step-failed) and [ADR-0019's](decisions/0019-validator-loop.md#amendment-7-december-2026-an-unreadable-check-no-longer-stops-an-evaluation). The nights' answer check stays on the writer's own model, gpt-oss-120b.
+- **Next:** the weekly run of 13 December, the first with these changes and the first tested on correct, against the 6 December baseline.
+
 ### 2026-12-06 · Maintenance · The weekly run cut short, and the small role on Cerebras
 - **Goal:** get this week's full run, the first graded by the fixed judge and the next baseline, after the run started by hand at 02:11 UTC was cut short.
 - **Done:**
