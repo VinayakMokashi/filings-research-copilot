@@ -55,6 +55,10 @@ def test_each_step_may_reach_more_of_the_cap_and_answers_take_the_slice(tmp_path
     assert [step.name for step in night] == ["answers", "judge", "faithfulness", "routing", "sql"]
     assert shares == sorted(shares)
     assert shares[-1] == 1.0
+    # 7 December 2026: answers may reach 55% of the cap; the judge and the faithfulness check
+    # keep the room they had above it, and routing and SQL give up some of their slack
+    assert [round(1.20 * share, 4) for share in shares] == [0.66, 0.744, 0.84, 0.984, 1.2]
+    assert round(0.40 * shares[0], 4) == 0.22  # a slice's answers
     assert "--ids" in night[0].args
     assert "--ids" not in steps("nightly-full", tmp_path)[0].args
     assert night[3].args[:4] == ("--router", "llm", "--role", "strong")  # as deployed
