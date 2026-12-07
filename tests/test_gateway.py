@@ -260,6 +260,26 @@ def test_other_failures_become_llm_errors(settings: Settings) -> None:
     assert info.value.rate_limited is False
 
 
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_a_failed_call_names_the_roles_model_and_the_errors_class(
+    settings: Settings, asynchronous: bool
+) -> None:
+    exc = APIConnectionError(message="unreachable", llm_provider="groq", model="m")
+    gateway = _gateway_failing_with(settings, exc)
+
+    def call_small() -> None:
+        if asynchronous:
+            asyncio.run(gateway.acomplete([user("hi")], role="small"))
+        else:
+            gateway.complete([user("hi")], role="small")
+
+    with pytest.raises(LLMError) as info:
+        call_small()
+
+    assert info.value.model == settings.llm_small_model
+    assert info.value.error_type == "APIConnectionError"
+
+
 def test_error_messages_never_contain_api_keys(settings: Settings) -> None:
     leaked = "gsk_" + "A1b2C3d4" * 3
     exc = APIConnectionError(

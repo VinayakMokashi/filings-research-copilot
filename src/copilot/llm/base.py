@@ -57,14 +57,26 @@ class LLMError(RuntimeError):
     `invalid_reply` is set when the provider refused the model's reply because it wasn't
     the JSON the call asked for. That is the model's slip on one call, not a fault in the
     request, so another call may well succeed.
+
+    `model` and `error_type` name the role's model and the class of the provider's error,
+    when the gateway raised it, so that a batch run's public record can say which call
+    stopped it without the message, which can quote the prompt.
     """
 
     def __init__(
-        self, message: str, *, rate_limited: bool = False, invalid_reply: bool = False
+        self,
+        message: str,
+        *,
+        rate_limited: bool = False,
+        invalid_reply: bool = False,
+        model: str | None = None,
+        error_type: str | None = None,
     ) -> None:
         super().__init__(message)
         self.rate_limited = rate_limited
         self.invalid_reply = invalid_reply
+        self.model = model
+        self.error_type = error_type
 
 
 class BudgetSpentError(LLMError):
