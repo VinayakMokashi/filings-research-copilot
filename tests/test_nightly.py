@@ -21,7 +21,8 @@ from copilot.eval.nightly import (
     steps,
     summary,
 )
-from copilot.eval.report import RETRY_LATER
+from copilot.eval.report import RETRY_LATER, stopped_by
+from copilot.llm import LLMError
 
 ALLOWED = {"id", "question_type", "route", "answered", "correct", "faithful", "revised"}
 ALLOWED |= {"handed_on", "cost_usd", "seconds", "similarity", "judge_error", "unchecked"}
@@ -431,11 +432,58 @@ def test_a_failure_names_the_last_tracebacks_exception_whatever_its_name(tmp_pat
         "decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]\n"
     )
 
-    assert failure(log) == "qdrant_client.http.exceptions.UnexpectedResponse"
+    unnamed = {"model": None, "error_type": None}  # a crash names no model call
+    assert failure(log) == {"error": "qdrant_client.http.exceptions.UnexpectedResponse", **unnamed}
     log.write_text(crash, encoding="utf-8")
-    assert failure(log) == "decimal.InvalidOperation"
+    assert failure(log) == {"error": "decimal.InvalidOperation", **unnamed}
     log.write_text("28 questions, 0 already answered\n", encoding="utf-8")
-    assert failure(log) == "no exception in the log"
+    assert failure(log) == {"error": "no exception in the log", **unnamed}
+
+
+def test_a_step_a_model_stopped_keeps_its_model_and_error_class_not_its_message(
+    tmp_path: Path,
+) -> None:
+    refused = LLMError(
+        "The small model call failed: BadRequestError: What was the capex of Acme in 2031?",
+        model="cerebras/gpt-oss-120b",
+        error_type="BadRequestError",
+    )
+    stopped = (
+        "print('Stopped at q7: What was the capex of Acme in 2031? Run again later.')\n"
+        f"print({stopped_by(refused)!r})\n"
+        f"raise SystemExit({RETRY_LATER})\n"
+    )
+    night = [Step("answers", 0.55, script(tmp_path, "answers", stopped), ())]
+
+    (answers,) = run_steps(night, 1.20, tmp_path / "ledger.jsonl", tmp_path / "logs", tmp_path)
+
+    assert answers["failed"]
+    assert answers["error"] == "a model call kept failing"
+    assert answers["model"] == "cerebras/gpt-oss-120b"
+    assert answers["error_type"] == "BadRequestError"
+    assert "capex" not in json.dumps(answers)
+    assert "capex" in (tmp_path / "logs" / "answers.log").read_text(encoding="utf-8")
+
+
+def test_a_failure_names_only_a_plain_model_id_and_class_and_only_the_last_attempts(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "answers.log"
+    timeout = LLMError("timed out", model="groq/openai/gpt-oss-20b", error_type="Timeout")
+    first = stopped_by(timeout) + "\n"  # the first attempt's last line
+    odd = (
+        'Stopped by a model call: {"model": "What was the capex of Acme?", '
+        '"error_type": "BadRequestError: the capex of Acme"}\n'
+    )
+    quota = "Stopped at q8: a model's quota is used up. Run again later.\n"
+    unnamed = {"model": None, "error_type": None}
+
+    log.write_text(first + odd, encoding="utf-8", newline="\n")
+    assert failure(log, RETRY_LATER) == {"error": "a model call kept failing", **unnamed}
+    log.write_text(first + quota, encoding="utf-8", newline="\n")
+    assert failure(log, RETRY_LATER)["model"] == "groq/openai/gpt-oss-20b"
+    second = failure(log, RETRY_LATER, start=len(first.encode("utf-8")))
+    assert second == {"error": "a model's quota stayed spent", **unnamed}
 
 
 def test_a_reruns_own_time_counts_as_waiting_too(tmp_path: Path) -> None:

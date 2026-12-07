@@ -208,6 +208,11 @@ def answer(question: Question) -> dict[str, Any]:
     }
 
 
+OUTAGE_MODEL, OUTAGE_TYPE = "cerebras/qwen-3.8-27b", "InternalServerError"
+# The line a run prints as the outage stops it: the model and the error's class, no message
+STOPPED_LINE = 'Stopped by a model call: {"model": "cerebras/qwen-3.8-27b", "error_type": "InternalServerError"}'  # noqa: E501
+
+
 def stops_after(calls: int, reply: str) -> FakeLLM:
     """A model that answers `calls` times, then fails as an outage does."""
     made: list[int] = []
@@ -215,7 +220,9 @@ def stops_after(calls: int, reply: str) -> FakeLLM:
     def respond(messages: Sequence[Message], role: ModelRole) -> str:
         made.append(1)
         if len(made) > calls:
-            raise LLMError("Upstream server error (503)")
+            raise LLMError(
+                "Upstream server error (503)", model=OUTAGE_MODEL, error_type=OUTAGE_TYPE
+            )
         return reply
 
     return FakeLLM(respond)
@@ -247,11 +254,17 @@ def judging_run(
     ("name", "reply"), [("judge_answers", VERDICT), ("check_faithfulness", SUPPORTED)]
 )
 def test_a_model_that_stops_a_judging_run_ends_it_to_run_again_later(
-    name: str, reply: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    name: str,
+    reply: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     code, kept = judging_run(name, tmp_path, monkeypatch, stops_after(2, reply))
 
     assert code == RETRY_LATER  # the night waits and runs it again, instead of failing
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[-1] == STOPPED_LINE  # what a night's record may keep of it
     assert [json.loads(line)["id"] for line in kept.read_text("utf-8").splitlines()] == [
         "acme_001",
         "acme_002",
@@ -330,7 +343,7 @@ class StandInPipeline:
 
 
 def test_a_model_failure_stops_the_sql_run_instead_of_scoring_it_wrong(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     module = script("run_sql_agent")
     settings = Settings(_env_file=None, data_dir=tmp_path)
@@ -345,6 +358,7 @@ def test_a_model_failure_stops_the_sql_run_instead_of_scoring_it_wrong(
     code = module.main(["--run", "trial", "--results-dir", str(tmp_path / "results")])
 
     assert code == RETRY_LATER
+    assert capsys.readouterr().out.splitlines()[-1] == STOPPED_LINE
     trace = tmp_path / "results" / "sql" / "trial" / "dev" / "trace.jsonl"
     # s02's failed call is no answer: it is asked again when the run resumes
     assert [json.loads(line)["id"] for line in trace.read_text("utf-8").splitlines()] == ["s01"]
