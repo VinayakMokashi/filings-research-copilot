@@ -60,6 +60,15 @@ IST = timezone(timedelta(hours=5, minutes=30), "IST")
 SQL_FIELDS = ("category", "difficulty", "answerable", "status")
 
 
+def why(outcome: dict[str, Any]) -> str:
+    """How the night's output explains a step that didn't finish: its cap, or what failed,
+    with the model and the error's class when a model call stopped it, never a message."""
+    if outcome["stopped_by_cap"]:
+        return " (stopped by its cap)"
+    called = ", ".join(str(outcome[key]) for key in ("model", "error_type") if outcome.get(key))
+    return f" ({outcome.get('error')}: {called})" if called else f" ({outcome.get('error')})"
+
+
 def commit() -> str:
     if sha := os.environ.get("GITHUB_SHA"):
         return sha
@@ -102,11 +111,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     wait_s = args.wait_minutes * 60
     outcomes = run_steps(night_steps, args.budget, ledger, out / "logs", ROOT, wait_s=wait_s)
     for o in outcomes:
-        note = " (stopped by its cap)" if o["stopped_by_cap"] else f" ({o.get('error')})"
         reruns = f", run again {o['reruns']} times" if o["reruns"] else ""
         print(
             f"{o['step']}: exit {o['exit']} in {o['seconds']} s{reruns}, ${o['spent_usd']:.4f} of "
-            f"the night spent, cap ${o['cap_usd']:.4f}{note if o['exit'] else ''}"
+            f"the night spent, cap ${o['cap_usd']:.4f}{why(o) if o['exit'] else ''}"
         )
 
     answers_file = settings.data_dir / "processed" / "answers" / run / "dev" / "answers.jsonl"

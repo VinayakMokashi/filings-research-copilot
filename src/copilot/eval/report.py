@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,10 +30,24 @@ from copilot.eval.stats import (
     paired_test,
 )
 
+if TYPE_CHECKING:
+    from copilot.llm.base import LLMError
+
 RESULTS_DIR = Path("eval/results")
 # The exit code of a run a model stopped (a spent quota, an outage): run it again later and
 # it carries on where it stopped (sysexits' EX_TEMPFAIL)
 RETRY_LATER = 75
+# How the line a run prints as a model call stops it begins (`stopped_by`)
+STOPPED_BY = "Stopped by a model call:"
+
+
+def stopped_by(error: LLMError) -> str:
+    """The line a run prints as it exits with RETRY_LATER because a model call failed: the
+    role's model and the class of the provider's error, as JSON, which a night's record
+    keeps (`copilot.eval.nightly.failure`). Never the error's message: it can quote the
+    prompt, and so a benchmark question."""
+    called = {"model": error.model, "error_type": error.error_type or type(error).__name__}
+    return f"{STOPPED_BY} {json.dumps(called)}"
 
 
 class MetricSummary(BaseModel):

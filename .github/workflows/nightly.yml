@@ -155,8 +155,8 @@ jobs:
                   | "| \(.key) | \(.value.mean * 1000 | round / 1000) | \(.value.low * 1000 | round / 1000) to \(.value.high * 1000 | round / 1000) | \(.value.n) |"),
                  "", "Spent $\(.spent_usd) of $\(.budget_usd); partial: \(.partial); regression: \(.regression); answers out unchecked: \(.summary.unchecked // "not recorded").",
                  "", "Drift: \(.drift.checks // {} | tostring)",
-                 "", "| Step | Exit | Spent by then | Cap | Seconds | Run again |", "|---|---|---|---|---|---|",
-                 (.steps[] | "| \(.step) | \(.exit) | $\(.spent_usd) | $\(.cap_usd) | \(.seconds) | \(.reruns // 0) |")' \
+                 "", "| Step | Exit | Spent by then | Cap | Seconds | Run again | Why it failed |", "|---|---|---|---|---|---|---|",
+                 (.steps[] | "| \(.step) | \(.exit) | $\(.spent_usd) | $\(.cap_usd) | \(.seconds) | \(.reruns // 0) | \([.error, .model, .error_type] | map(select(. != null)) | join(", ")) |")' \
             "$night" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the night's metrics

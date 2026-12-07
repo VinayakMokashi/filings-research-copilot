@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from copilot.eval.labels import stratified_sample
-from copilot.eval.report import RETRY_LATER
+from copilot.eval.report import RETRY_LATER, STOPPED_BY
 from copilot.eval.stats import bootstrap_ci, exact_interval, holm, paired_test
 from copilot.llm.budget import RunBudget
 
@@ -93,23 +93,56 @@ def steps(run: str, results_dir: Path, ids_file: Path | None = None) -> list[Ste
     ]
 
 
-def failure(log: Path, code: int = 1, start: int = 0) -> str:
+# What a failed step's record may name of the model call that stopped it: a model id
+# ("cerebras/gpt-oss-120b") and an error's class ("APIConnectionError"), nothing else
+_MODEL = re.compile(r"[A-Za-z0-9][\w.:/-]{0,99}")
+_CLASS = re.compile(r"[A-Za-z_]\w{0,99}")
+
+
+def failure(log: Path, code: int = 1, start: int = 0) -> dict[str, str | None]:
     """Why a step failed, from its exit code and its last attempt's output (its log from
-    byte `start` on): a model's spent quota, another model error, or the class of the
-    exception that ended it. Never a message, which could quote a question."""
+    byte `start` on).
+
+    `error` says what stopped it: a model's spent quota, another model error, or the class
+    of the exception that ended it. When a model stopped it, `model` and `error_type` name
+    the call that failed, the role's model and the class of the provider's error, from the
+    last line the step printed with them (`copilot.eval.report.stopped_by`); otherwise they
+    are None. Never a message, which could quote a question."""
     with log.open("rb") as output:
         output.seek(start)
         lines = output.read().decode("utf-8", errors="replace").splitlines()
     if code == RETRY_LATER:
-        if any("quota is used up" in line for line in lines):
-            return "a model's quota stayed spent"
-        return "a model call kept failing"
+        quota = any("quota is used up" in line for line in lines)
+        error = "a model's quota stayed spent" if quota else "a model call kept failing"
+        return {"error": error, **_called(lines)}
+    unnamed: dict[str, str | None] = {"model": None, "error_type": None}
     headers = [number for number, line in enumerate(lines) if line.startswith(_TRACEBACK)]
     if headers:
         ended = next((line for line in lines[headers[-1] + 1 :] if line[:1].strip()), "")
         if match := _EXCEPTION.match(ended):
-            return match.group(1)
-    return "no exception in the log"
+            return {"error": match.group(1), **unnamed}
+    return {"error": "no exception in the log", **unnamed}
+
+
+def _called(lines: Sequence[str]) -> dict[str, str | None]:
+    """The model and the error's class on the last `stopped_by` line of `lines`: each None
+    when there is no such line, or when it holds anything but a plain model id or class name,
+    since the night's record is public."""
+    for line in reversed(lines):
+        if not line.startswith(STOPPED_BY):
+            continue
+        try:
+            called = json.loads(line.removeprefix(STOPPED_BY))
+        except json.JSONDecodeError:
+            break
+        if not isinstance(called, dict):
+            break
+        model, kind = called.get("model"), called.get("error_type")
+        return {
+            "model": model if isinstance(model, str) and _MODEL.fullmatch(model) else None,
+            "error_type": kind if isinstance(kind, str) and _CLASS.fullmatch(kind) else None,
+        }
+    return {"model": None, "error_type": None}
 
 
 def run_steps(
@@ -177,7 +210,7 @@ def run_steps(
             "seconds": round(clock() - began, 1),
         }
         if outcome["failed"]:
-            outcome["error"] = failure(log, code, start)
+            outcome |= failure(log, code, start)
         outcomes.append(outcome)
     return outcomes
 

@@ -65,6 +65,7 @@ from copilot.eval.report import (
     RESULTS_DIR,
     RETRY_LATER,
     RunSummary,
+    stopped_by,
     summarise,
     summarise_by,
     write_run,
@@ -236,6 +237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 except LLMError as exc:
                     reason = "the model's quota is used up" if exc.rate_limited else str(exc)[:200]
                     print(f"Stopped at {query.id}: {reason}. Run again later.")
+                    print(stopped_by(exc))
                     return RETRY_LATER
                 record = {"id": query.id, **asdict(decision)}
                 out.write(json.dumps(record, ensure_ascii=False) + "\n")

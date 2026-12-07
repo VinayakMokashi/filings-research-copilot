@@ -34,6 +34,7 @@ from copilot.eval.report import (
     RESULTS_DIR,
     RETRY_LATER,
     RunSummary,
+    stopped_by,
     summarise,
     summarise_by,
     write_run,
@@ -121,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             except LLMError as exc:
                 reason = "a model's quota is used up" if exc.rate_limited else str(exc)[:200]
                 print(f"Stopped at {question.id}: {reason}. Run again later.")
+                print(stopped_by(exc))
                 return RETRY_LATER
             item = {
                 "id": question.id,

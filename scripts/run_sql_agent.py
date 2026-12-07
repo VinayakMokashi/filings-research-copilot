@@ -38,6 +38,7 @@ from copilot.eval.report import (
     RESULTS_DIR,
     RETRY_LATER,
     RunSummary,
+    stopped_by,
     summarise,
     summarise_by,
     write_run,
@@ -166,10 +167,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = pipeline.ask(question.question, analyze=False)
             if result.rate_limited:
                 print(f"Stopped at {question.id}: the model's quota is used up. Run again later.")
+                if flagged.failure is not None:
+                    print(stopped_by(flagged.failure))
                 return RETRY_LATER
             if flagged.failure is not None:
                 # Not the agent's answer: the question is asked again when the run resumes
                 print(f"Stopped at {question.id}: {str(flagged.failure)[:200]}. Run again later.")
+                print(stopped_by(flagged.failure))
                 return RETRY_LATER
             record: dict[str, Any] = {
                 "id": question.id,
