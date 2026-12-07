@@ -9,7 +9,7 @@ On the dev split, the copilot's version 2 answers 0.65 of the questions correctl
 ## Setup
 
 - **The questions:** FinanceBench's 50 test questions, from 12 companies that are not in dev ([ADR-0006](../decisions/0006-evaluation-splits.md)): 16 domain-relevant, 17 metrics-generated and 17 novel-generated. The split's checksum was checked when it was opened, and the scripts refuse it unless a run asks for it by name (`--split test --allow-test`).
-- **The systems,** as built at commit `fb4158f`; the agents are unchanged since, and Phase 10 touched only the web UI:
+- **The systems,** as built at commit `fb4158f`, when Phase 10 had touched only the web UI, and before the code fixes of 3 December 2026, which the live service has run since they were deployed as `a3a25d6`:
   - `copilot-v2`: the whole copilot as deployed, router prompt r2 and the validator's version 2 ([ADR-0026](../decisions/0026-copilot-v2.md));
   - `doc-agent-v4-cerebras`: the doc agent alone, the baseline the copilot was compared with on dev.
 - **The models and data, the scheduled evaluation's** ([ADR-0034](../decisions/0034-nightly-evaluation.md)): gpt-oss-120b (`strong`) and Qwen3.8 27B (`fast`, reasoning off) on Cerebras; the validator's checker gpt-oss-20b (`small`) on Groq; the evaluation data bundle and Qdrant Cloud's collection, read-only.
