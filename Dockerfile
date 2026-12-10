@@ -13,7 +13,7 @@
 # stage below, so the image carries it (ADR-0031).
 
 # Python 3.12 on Debian trixie, and uv, pinned by digest; Dependabot moves the pins.
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
 # Empty unless a build passes the bundle as `data`.
 FROM scratch AS data
