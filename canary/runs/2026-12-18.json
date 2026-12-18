@@ -1,0 +1,224 @@
+{
+  "date": "2026-12-18",
+  "started": "2026-12-18T10:33:42+00:00",
+  "finished": "2026-12-18T10:37:02+00:00",
+  "commit": "ae3ec4cd2503cfa30ca485f71d06c435de125be1",
+  "api_commit": "751eabbe37fac57f4803cde1426b9cde274d0314",
+  "summary": {
+    "questions": 10,
+    "ok": 10,
+    "failed": 0,
+    "busy": 0,
+    "answered": 9,
+    "routes": {
+      "doc": 10
+    },
+    "arms": {
+      "strong": 4,
+      "fast": 6
+    },
+    "groups": {
+      "control": 4,
+      "policy": 6
+    },
+    "judged": 10,
+    "faithful": 7,
+    "median_seconds": 10.12,
+    "max_seconds": 67.07
+  },
+  "drift": {
+    "window": 3,
+    "periods": {
+      "seconds": {
+        "reference": [
+          "2026-11-15",
+          "2026-11-16",
+          "2026-11-17"
+        ],
+        "recent": [
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18"
+        ]
+      },
+      "similarity": {
+        "reference": [
+          "2026-11-15",
+          "2026-11-16",
+          "2026-11-17"
+        ],
+        "recent": [
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18"
+        ]
+      }
+    },
+    "checks": {
+      "seconds": {
+        "questions": 20,
+        "reference": 14.922,
+        "recent": 19.7705,
+        "difference": 4.8485,
+        "low": -0.4766,
+        "high": 10.914,
+        "p": 0.12908709129087093,
+        "p_holm": 0.25817418258174185,
+        "drift": false
+      },
+      "similarity": {
+        "questions": 20,
+        "reference": 0.7508,
+        "recent": 0.7508,
+        "difference": -0.0,
+        "low": -0.0,
+        "high": 0.0,
+        "p": 0.3428657134286571,
+        "p_holm": 0.3428657134286571,
+        "drift": false
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "r027",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.7905407,
+      "answered": true,
+      "cached": false,
+      "arm": "strong",
+      "assignment": "control",
+      "judged": true,
+      "faithful": true,
+      "seconds": 67.07
+    },
+    {
+      "id": "r037",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.8200197,
+      "answered": true,
+      "cached": false,
+      "arm": "strong",
+      "assignment": "control",
+      "judged": true,
+      "faithful": true,
+      "seconds": 9.05
+    },
+    {
+      "id": "r038",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.767811,
+      "answered": true,
+      "cached": false,
+      "arm": "fast",
+      "assignment": "policy",
+      "judged": true,
+      "faithful": true,
+      "seconds": 9.04
+    },
+    {
+      "id": "r039",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.78913015,
+      "answered": true,
+      "cached": false,
+      "arm": "fast",
+      "assignment": "policy",
+      "judged": true,
+      "faithful": true,
+      "seconds": 9.07
+    },
+    {
+      "id": "r040",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.6896285,
+      "answered": true,
+      "cached": false,
+      "arm": "strong",
+      "assignment": "control",
+      "judged": true,
+      "faithful": false,
+      "seconds": 47.13
+    },
+    {
+      "id": "r041",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.6527251,
+      "answered": false,
+      "cached": false,
+      "arm": "strong",
+      "assignment": "control",
+      "judged": true,
+      "faithful": false,
+      "seconds": 13.45
+    },
+    {
+      "id": "r042",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.69354206,
+      "answered": true,
+      "cached": false,
+      "arm": "fast",
+      "assignment": "policy",
+      "judged": true,
+      "faithful": false,
+      "seconds": 10.43
+    },
+    {
+      "id": "r043",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.7860807,
+      "answered": true,
+      "cached": false,
+      "arm": "fast",
+      "assignment": "policy",
+      "judged": true,
+      "faithful": true,
+      "seconds": 9.81
+    },
+    {
+      "id": "r044",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.7810802,
+      "answered": true,
+      "cached": false,
+      "arm": "fast",
+      "assignment": "policy",
+      "judged": true,
+      "faithful": true,
+      "seconds": 14.82
+    },
+    {
+      "id": "r045",
+      "ok": true,
+      "error": null,
+      "route": "doc",
+      "similarity": 0.77410537,
+      "answered": true,
+      "cached": false,
+      "arm": "fast",
+      "assignment": "policy",
+      "judged": true,
+      "faithful": true,
+      "seconds": 9.48
+    }
+  ]
+}
