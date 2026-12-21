@@ -15,7 +15,7 @@ Step-by-step operating procedures, written when something becomes operable.
 | Rolling back a deploy | Written, in [Create and change the Google Cloud deployment](deploy.md#roll-back-by-hand) |
 | [Load-test the deployed API](load-test.md) | Written; run once the deployment exists |
 | [The nightly evaluation](nightly-eval.md) | Written |
-| [The answer bandit and the daily canary](bandit-and-canary.md) | Written |
+| [The answer bandit and the canary](bandit-and-canary.md) | Written |
 | [The search page's interleaving](search-page.md) | Written |
 | Rotating secrets | Written, in [Create and change the Google Cloud deployment](deploy.md#replacing-the-qdrant-cloud-keys) (the Qdrant keys) and [Demo windows](demo-windows.md) (the facts reader's password, `--rotate`) |
 | Handling an LLM provider outage | Phase 8 |

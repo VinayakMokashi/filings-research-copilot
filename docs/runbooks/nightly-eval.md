@@ -1,12 +1,12 @@
 # The nightly evaluation
 
-How the copilot is evaluated on a schedule, how to run a night by hand, and what to do when one fails or finds a regression ([ADR-0034](../decisions/0034-nightly-evaluation.md), [guide](../concepts/online-evaluation.md)). From 12 to 25 November the evaluation ran every night; since Phase 10's close it runs every Sunday, always as a full run ([ADR-0034's amendment](../decisions/0034-nightly-evaluation.md#amendment-25-november-a-full-run-every-sunday-after-phase-10)).
+How the copilot is evaluated, how to run a night by hand, and what to do when one fails or finds a regression ([ADR-0034](../decisions/0034-nightly-evaluation.md), [guide](../concepts/online-evaluation.md)). From 12 to 25 November the evaluation ran every night; from Phase 10's close to 20 December 2026 it ran every Sunday, always as a full run ([ADR-0034's amendment](../decisions/0034-nightly-evaluation.md#amendment-25-november-a-full-run-every-sunday-after-phase-10)). Since 21 December it runs by hand only ([ADR-0039](../decisions/0039-maintenance-mode.md)).
 
 ## What runs
 
-| | Every Sunday (IST), on schedule | A slice, by hand |
+| | A full run, by hand (every Sunday until 20 December 2026) | A slice, by hand |
 |---|---|---|
-| When | 20:30 UTC on Saturday, 02:00 IST on Sunday | When asked (`set: slice`) |
+| When | When asked (`set: full`); until 20 December, 20:30 UTC on Saturdays, 02:00 IST on Sundays | When asked (`set: slice`) |
 | FinanceBench dev | All 100 questions | The 32-question slice in `eval/nightly/slice.json` |
 | Routing and SQL sets | Their dev splits: 138 and 28 questions | The same |
 | Cap | $1.20 | $0.40 |
@@ -100,7 +100,7 @@ The issue lists each tested metric: the baseline, the night, the difference and 
 
 ## When GitHub turns the schedules off
 
-GitHub turns off a public repository's scheduled workflows after 60 days without activity in it ([GitHub's docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)), and it doesn't say whether the weekly run's and the canary's own pushes to `eval-history` count. So `keepalive.yml` ("Keep the schedules on") enables each scheduled workflow again through the API on the 1st and the 15th of each month, which starts the 60 days again: this one, the canary and itself.
+GitHub turns off a public repository's scheduled workflows after 60 days without activity in it ([GitHub's docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)), and it doesn't say whether the canary's own pushes to `eval-history` count. So `keepalive.yml` ("Keep the schedules on") enables each scheduled workflow again through the API on the 1st and the 15th of each month, which starts the 60 days again: the canary and itself. The evaluation has had no schedule since 21 December 2026, so it isn't on the list.
 
 - **What it enables:** the workflows that are on, and those GitHub turned off for inactivity. A workflow turned off by hand (`gh workflow disable`) stays off.
 - **Check:** `gh workflow list --all` shows each workflow's state; `disabled_inactivity` means GitHub turned it off.
@@ -112,7 +112,7 @@ GitHub turns off a public repository's scheduled workflows after 60 days without
 - **The slice:** `uv run poe nightly-slice --size N`, then commit `eval/nightly/slice.json`. Comparisons with the last full run still hold, since every slice question is a dev question.
 - **The steps' shares:** `copilot.eval.nightly.steps` (55%, 62%, 70%, 82% and 100% of the cap since 7 December 2026). A step's room is what the steps before it leave, so check each later step's room against its highest cost in recent nights first ([report](../eval/nightly.md#more-room-for-the-answers-7-december)).
 - **The caps** were set by the owner (ADR-0034). Raising one needs the owner's yes; when a night costs more than its cap, shrink the slice instead.
-- **Stop it:** `gh workflow disable nightly.yml`; `gh workflow enable nightly.yml` starts it again. The keepalive leaves a workflow turned off by hand as it is.
+- **The schedule** ended on 21 December 2026 ([ADR-0039](../decisions/0039-maintenance-mode.md)). To bring it back, put the cron line that the workflow's comment gives under `on:`, add `nightly.yml` to the keepalive's `SCHEDULED` list, and change `tests/test_workflows.py`, which checks that it has none.
 
 ## Costs
 
