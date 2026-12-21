@@ -15,6 +15,17 @@ A dated journal of every working session, newest first. Each entry uses this tem
 
 ---
 
+### 2026-12-21 · Maintenance · The first weekly canary, asked by hand
+- **Goal:** keep 21 December, the canary's first Monday, in its record, and settle how the finished project is looked after.
+- **Done:**
+  - By 16:10 UTC GitHub had started none of the Monday's three slots. The new schedule reached `main` at 10:07 UTC, after the first two were due. The morning's trial of two questions keeps nothing, so the day's ten were asked by hand, as the runbook says ([A Monday with no canary](runbooks/bandit-and-canary.md#a-monday-with-no-canary)).
+  - The owner will look the project over about once a month. A `canary-failure` issue or a budget alert starts a session sooner.
+- **Commands:** `gh run list --workflow canary.yml`; `gh workflow run canary.yml`; `gh workflow list --all`.
+- **Results:** Actions run 50843401500 asked the day's ten from 16:14 to 16:17 UTC: all ten requests succeeded and nine were answered, all on the doc route, with no arm and no judge. The median took 9.2 s and the slowest 48.9 s, with no drift in time or similarity. The day is kept on `eval-history` (`e52474d`). Every workflow is active, and no issue is open.
+- **Problems and fixes:** none.
+- **Decisions:** the owner's: a look once a month.
+- **Next:** the canary on Mondays from 28 December, and the keepalive on 1 January.
+
 ### 2026-12-21 · Maintenance · Maintenance mode: the evaluation by hand, the bandit off, a weekly canary
 - **Goal:** the owner asked whether the project needs to keep running now that it is finished, and chose to stop the paid testing and keep the live demo with a cheap check ([ADR-0039](decisions/0039-maintenance-mode.md)).
 - **Done:**
