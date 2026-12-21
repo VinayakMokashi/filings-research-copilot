@@ -1,19 +1,19 @@
-# The daily canary (ADR-0036). Once a day it asks the live API ten of the project's own
-# questions, the routing set's dev questions on the doc route in turn, as an account of its
-# own, so that the answer bandit has rewards to learn from and the deployed service is
-# checked end to end. The API's judge scores every answer one of the bandit's arms writes.
-# Metrics alone go to the eval-history branch; a failed request fails the run and opens an
-# issue. It runs while the bandit is on: disable it when the bandit's cap goes to 0.
-name: Daily canary
+# The weekly canary (ADR-0036, ADR-0039). Each Monday it asks the live API ten of the
+# project's own questions, the routing set's dev questions on the doc route in turn, as an
+# account of its own, so that the deployed service is checked end to end. Until 21 December
+# 2026 it asked them every day and fed the answer bandit, whose judge scored each answer an
+# arm wrote; the bandit has been off since. Metrics alone go to the eval-history branch; a
+# failed request fails the run and opens an issue.
+name: Weekly canary
 
 on:
   # GitHub may start a scheduled run hours late, or not at all, as on the first day (15
-  # November), so the day has three slots: the first to run asks, and a later one finds
+  # November), so Monday has three slots: the first to run asks, and a later one finds
   # the day kept and stops.
   schedule:
-    - cron: "17 4 * * *" # 09:47 IST
-    - cron: "17 8 * * *" # 13:47 IST
-    - cron: "17 12 * * *" # 17:47 IST
+    - cron: "17 4 * * 1" # Mondays, 09:47 IST
+    - cron: "17 8 * * 1" # Mondays, 13:47 IST
+    - cron: "17 12 * * 1" # Mondays, 17:47 IST
   workflow_dispatch:
     inputs:
       questions:
