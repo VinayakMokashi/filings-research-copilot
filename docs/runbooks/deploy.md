@@ -112,7 +112,7 @@ uv run poe bundle-data                                   # dist/api-data.tar.gz,
 uv run poe bundle-data --upload filings-research-copilot-data   # once the bucket exists
 ```
 
-The bucket keeps every bundle, however old: each deploy and each weekly evaluation fetch the one `infra/data-bundle.json` names. Once a deploy with a new bundle has passed, delete the old object by hand.
+The bucket keeps every bundle, however old: each deploy and each run of the evaluation fetch the one `infra/data-bundle.json` names. Once a deploy with a new bundle has passed, delete the old object by hand.
 
 The archive is deterministic: the same data gives the same SHA-256, and so the same object name (`api-data-<hash>.tar.gz`). `infra/data-bundle.json` records the bundle the images are built from; commit it with the change that needs it. The deploy workflow downloads that object and checks its hash. It then builds the `api` and `mcp` images with `--build-context data=<the extracted bundle>`. Without that context, as in CI's checks and Docker Compose, the images hold no data.
 
@@ -243,7 +243,7 @@ Create the new keys before you delete the old ones, so search stays up:
 1. In Qdrant Cloud's console, create a read-only key and a read-write key for the cluster, each with an expiry.
 2. Put them in `.env`: `CLOUD_QDRANT_READ_API_KEY` (read-only) and `CLOUD_QDRANT_API_KEY` (read-write).
 3. Add each one as a new version of its secret, `qdrant-read-api-key` and `qdrant-write-api-key`, as in [step 3](#3-add-the-secrets-values), without printing it.
-4. Run the Deploy workflow by hand ([How a release happens](#how-a-release-happens)) and watch it. A running instance keeps the key it read at start; the new revisions read the latest version. The weekly run reads the latest version each time, so it needs nothing.
+4. Run the Deploy workflow by hand ([How a release happens](#how-a-release-happens)) and watch it. A running instance keeps the key it read at start; the new revisions read the latest version. A run of the evaluation reads the latest version each time, so it needs nothing.
 5. Check that the API's `/ready` reports Qdrant as OK, and that the MCP server's `search_filings` returns passages.
 6. Delete the old keys in the console, then disable the old secret versions.
 
