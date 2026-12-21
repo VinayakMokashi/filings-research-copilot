@@ -247,7 +247,7 @@ Create the new keys before you delete the old ones, so search stays up:
 5. Check that the API's `/ready` reports Qdrant as OK, and that the MCP server's `search_filings` returns passages.
 6. Delete the old keys in the console, then disable the old secret versions.
 
-**If the old keys may have leaked,** delete them first instead. The cluster then refuses every request with HTTP 403 until step 5, so the doc and hybrid questions can't search, and the API's `/ready` fails. Disable the weekly run until search works again (`gh workflow disable nightly.yml`, later `enable`), or it records a false regression. Then compare the collection with the local copy:
+**If the old keys may have leaked,** delete them first instead. The cluster then refuses every request with HTTP 403 until step 5, so the doc and hybrid questions can't search, and the API's `/ready` fails. Don't start the evaluation by hand until search works again, or it records a false regression. Then compare the collection with the local copy:
 - the exact point count;
 - every point's id and payload against the local chunk files (a point's id comes from its chunk's content hash);
 - a sample of passages re-embedded and compared with the stored vectors.
