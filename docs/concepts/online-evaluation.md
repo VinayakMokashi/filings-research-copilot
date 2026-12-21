@@ -19,7 +19,7 @@ Three ideas carry it:
 
 In this project, step 9.1 is the scheduled kind: the nightly evaluation. Feedback (9.2), the bandit's rewards (9.3), drift checks (9.5) and an interleaved search page (9.4) come from traffic.
 
-Traffic was too thin to rely on: in the deployment's first twelve days the live API answered 3 questions. So step 9.3 added a second scheduled source, a **daily canary**: ten of the project's own questions through the deployed service, judged, which feeds the answer bandit and checks the live service end to end. The nightly run tests the code on `main` from source; the canary tests what is deployed ([ADR-0036](../decisions/0036-bandit-online.md)).
+Traffic was too thin to rely on: in the deployment's first twelve days the live API answered 3 questions. So step 9.3 added a second scheduled source, a **daily canary**: ten of the project's own questions through the deployed service, judged, which feeds the answer bandit and checks the live service end to end. The nightly run tests the code on `main` from source; the canary tests what is deployed ([ADR-0036](../decisions/0036-bandit-online.md)). Since 21 December 2026 the bandit is off, the evaluation runs by hand, and the canary asks once a week, on Mondays, as the live service's check alone ([ADR-0039](../decisions/0039-maintenance-mode.md)).
 
 ## Why we need it here
 
