@@ -71,9 +71,28 @@ The API answered no visitor's question in the week: its request log holds only t
 - **A small sample.** About 60 judged answers a group can show only a difference of roughly 12 to 17 points.
 - **An adaptive policy.** The policy's early answers explored, and its later ones exploited, so its group's mean mixes both. That is the cost of learning, and it is part of what the rule compares.
 
+## Four weeks after: 23 November to 20 December
+
+The control group stayed after the decision, so the same report could read a later window ([runbook](../runbooks/bandit-and-canary.md#the-comparisons-report)). On 21 December it read the canary's days from 23 November to 20 December, at ten questions a day, with no model calls (`--name four-weeks-after`).
+
+| Group | Answers | Arms | Judged | Mean reward (95% interval) | Cost an answer |
+|---|---|---|---|---|---|
+| Policy | 142 | fast 139, strong-low 3 | 139 | 0.93 (0.88 to 0.97) | $0.0076 |
+| Control | 147 | strong 147 | 143 | 0.83 (0.76 to 0.89) | $0.0058 |
+
+The difference, +0.10 (+0.03 to +0.18), p = 0.012, tells the two apart, where the week's +0.075 (p = 0.25) couldn't. Visitors added one answer to each group. The decision stands on the week, as the runbook set before this window was read; the window informs.
+
+- **Its limits are the week's, and larger.** The canary's 30 questions repeat, each about nine times in the window, so the answers aren't independent and the interval is likely too narrow. The judge shares its model family with the fast arm. The reward is faithfulness, every sentence cited and supported, not correctness.
+- **What it suggests:** the fast arm, Qwen, as the fixed answer setting, at about a third more an answer. It would need a run on the dev questions first, since its correctness is untested.
+
+## Switched off: 21 December
+
+The owner switched the bandit off on 21 December ([ADR-0039](../decisions/0039-maintenance-mode.md)). Its comparison was done, no readers came, and its spend, about $0.05 to $0.06 a day, came from a prepaid credit that needed a top-up. The cap went to 0 at 10:13 UTC on 21 December (revision `api-00030-zp9`), and a canary trial of two questions afterwards answered both, with no arm and no judge. The arms' statistics stay in Firestore. The canary now asks once a week, on Mondays, as the live service's check, and nothing judges its answers.
+
 ## Logs
 
 - **The comparison:** [`eval/results/bandit-online/one-week/summary.json`](../../eval/results/bandit-online/one-week/summary.json): counts, means, intervals, p-values and the decision.
+- **The later window:** [`eval/results/bandit-online/four-weeks-after/summary.json`](../../eval/results/bandit-online/four-weeks-after/summary.json), 23 November to 20 December.
 - **The log:** Firestore `bandit-answers`, one record per answer an arm wrote: the arm, the group, canary or visitor, the cost and the rewards, with no question or answer text. `poe bandit-report` keeps a copy under `data/processed/bandit/`, which isn't committed.
 - **The canary's days:** `canary/history.jsonl` and `canary/runs/` on the `eval-history` branch.
 - **The spend by day:** the API's `llm.spend` events (labels `bandit.arm` and `bandit.judge`); the days' `quotas` documents in Firestore expire.
