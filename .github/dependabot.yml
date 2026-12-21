@@ -1,12 +1,16 @@
-# Weekly update pull requests for the SHA-pinned GitHub Actions, uv.lock, the Dockerfile's
-# base images, the Terraform providers and the pre-commit hooks. The cooldown skips
+# Dependabot for the SHA-pinned GitHub Actions, uv.lock, the Dockerfile's base images, the
+# Terraform providers and the pre-commit hooks. Since 21 December 2026 it opens no routine
+# version updates (ADR-0039): open-pull-requests-limit 0 stops them for each ecosystem,
+# and its security updates, for the repository's alerts, still come under GitHub's own
+# limit. Until then it opened weekly update pull requests, and the cooldown skipped
 # releases younger than a week. GitHub raises no alerts for actions pinned to a SHA, so
-# these pull requests are how action fixes arrive.
+# action fixes now wait until version updates are turned on again: raise the limit.
 # The gitleaks CLI version in ci.yml is a plain download and is bumped by hand.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    open-pull-requests-limit: 0 # no version updates; security updates still come
     schedule:
       interval: "weekly"
     cooldown:
@@ -19,6 +23,7 @@ updates:
 
   - package-ecosystem: "uv"
     directory: "/"
+    open-pull-requests-limit: 0 # no version updates; security updates still come
     schedule:
       interval: "weekly"
     cooldown:
@@ -32,6 +37,7 @@ updates:
 
   - package-ecosystem: "docker"
     directory: "/"
+    open-pull-requests-limit: 0 # no version updates; security updates still come
     schedule:
       interval: "weekly"
     cooldown:
@@ -50,6 +56,7 @@ updates:
       - "/infra/terraform/bootstrap"
       - "/infra/terraform/envs/prod"
       - "/infra/terraform/modules/cloud-run-service"
+    open-pull-requests-limit: 0 # no version updates; security updates still come
     schedule:
       interval: "weekly"
     cooldown:
@@ -60,6 +67,7 @@ updates:
 
   - package-ecosystem: "pre-commit"
     directory: "/"
+    open-pull-requests-limit: 0 # no version updates; security updates still come
     schedule:
       interval: "weekly"
     cooldown:
