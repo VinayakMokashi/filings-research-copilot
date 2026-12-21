@@ -1,4 +1,4 @@
-"""The daily canary: its questions in turn, one question asked, a day's summary (ADR-0036)."""
+"""The canary: its questions in turn, one question asked, a day's summary (ADR-0036, ADR-0039)."""
 
 from __future__ import annotations
 
