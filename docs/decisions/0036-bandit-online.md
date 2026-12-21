@@ -91,6 +91,10 @@ The end date moved to save time, not because of a result: a date chosen after lo
   - No visitor's answer reached the bandit in the week, so thumbs and visitors' judged answers had nothing to compare.
 - **Spend:** at most $0.129 in a day (17 November, a day of twenty), against the $0.25 cap; $0.699 from the trial on 14 November to 22 November.
 
+## Amendment (21 December 2026): switched off, and the canary weekly
+
+The owner switched the bandit off ([ADR-0039](0039-maintenance-mode.md)): `bandit_daily_usd = 0`, applied to the API at 10:13 UTC on 21 December as revision `api-00030-zp9`, on the same image. A later window of the same report, 23 November to 20 December, told the policy apart from the control on the canary's judged answers, 0.93 against 0.83 (+0.10, +0.03 to +0.18, p = 0.012), with the limits its report gives ([report](../eval/bandit-online.md#four-weeks-after-23-november-to-20-december)). The canary, approved here only while the bandit was on, now asks once a week, on Mondays, without the bandit, as the live service's end-to-end check, by the owner's approval of 21 December.
+
 ## Consequences
 
 - **Money.** The bandit can spend at most $0.25 a day, about $7.50 a month; in the measured week the canary's days cost it $0.053 and $0.065 at ten questions, and $0.108 to $0.129 at twenty. With the nightly evaluation (at most about $15 a month) and the paid fallback (at most $0.50 a day), every Cerebras spend is capped. The trial credit's end on 22 December doesn't change this bill, which Cerebras sends.

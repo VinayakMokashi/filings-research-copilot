@@ -131,3 +131,7 @@ The run by hand of 6 December, now the baseline, spent $0.546 of the answers ste
 - **An unreadable check.** A check whose reply can't be read lets the answer go on unchecked, as the API does, instead of stopping the run; the night counts such answers (`unchecked`). A spent quota or a failed call still stops the run, which resumes later ([ADR-0019's amendment](0019-validator-loop.md#amendment-7-december-2026-an-unreadable-check-no-longer-stops-an-evaluation)).
 - **The baseline stays.** The changes alter what a run may spend and what it does with a check it can't read. The run of 6 December completed under the old rule, which stopped on any check without a verdict, so every cited answer in it was checked; the next run is tested against it, and its count of unchecked answers shows any difference.
 - **Unchanged:** the models (the small role stays on Cerebras's gpt-oss-120b, so a night's check still runs on the writer's own model), the judges, the cap, the schedule and the waits.
+
+## Amendment (21 December 2026): run by hand only
+
+The owner ended the schedule after the run of 20 December, the sixth Sunday of full runs ([ADR-0039](0039-maintenance-mode.md)). The workflow keeps its manual run, its caps and its tests, and the run of 20 December, the last scheduled one, is the baseline for a run by hand. The keepalive no longer lists the workflow. Its comments keep the cron line, so the schedule can come back.
