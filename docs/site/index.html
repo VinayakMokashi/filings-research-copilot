@@ -244,7 +244,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
 <header class="sheet cover">
   <div class="cover-top">
     <span class="kicker">Personal project · Finished</span>
-    <span class="kicker">Updated 7 December 2026</span>
+    <span class="kicker">Updated 21 December 2026</span>
   </div>
   <h1>Filings Research Copilot</h1>
   <p class="lede">Ask about a public company. The copilot answers from its SEC filings and reported financials, and <span class="hl">cites every claim to the page it came from</span><sup class="fn">1</sup>.</p>
@@ -254,7 +254,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
     <div><dt>Sources</dt><dd>10-K and 10-Q text · XBRL company facts</dd></div>
     <div><dt>Benchmark</dt><dd>FinanceBench public sample</dd></div>
     <div><dt>Platform</dt><dd>Google Cloud Run, scaling to zero · Qdrant · open models on Groq and Cerebras</dd></div>
-    <div><dt>Status</dt><dd>Finished: all eleven phases done. Live on Google Cloud (<a href="https://ui-499690143794.asia-south1.run.app">try it</a>) for about $2.10 an idle month; <a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/eval/financebench-test.md">0.68 correct on FinanceBench's held-out test</a>; <a href="#nightly">evaluated every Sunday</a> and <a href="#online">checked daily on the live service</a></dd></div>
+    <div><dt>Status</dt><dd>Finished: all eleven phases done. Live on Google Cloud (<a href="https://ui-499690143794.asia-south1.run.app">try it</a>) for about $2.10 an idle month; <a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/eval/financebench-test.md">0.68 correct on FinanceBench's held-out test</a>; <a href="#nightly">evaluated every Sunday until 20 December</a> and <a href="#online">checked weekly on the live service</a></dd></div>
   </dl>
   <div class="actions">
     <a class="btn btn-primary" href="#architecture">See the architecture</a>
@@ -501,7 +501,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
   </div>
   <div class="night" id="nightly">
     <h3>Every night, then every Sunday</h3>
-    <p class="night-lede">From 12 to 25 November a scheduled job evaluated the copilot every night: a fixed slice of 32 FinanceBench dev questions (all 100 on Sundays), the 138 routing and 28 SQL dev questions, on Cerebras, within a hard cap of $0.40 a night ($1.20 on Sundays). Since Phase 10's close it runs once a week, all 100 questions every Sunday. The first night, run by hand on 11 November to size the job, answered 40. Each point is one night with its 95% interval; a hollow point is a night cut short before it finished. Until 29 November the faithful panel counted the doc and hybrid routes' answers only, about 0.01 to 0.02 low; from 6 December it also counts the answers the data agent hands on to the doc agent. Each complete full night becomes the baseline for the nights after it (the first was 22 November): a night is tested against it question by question, and a significant drop fails the run and opens an issue. Since 6 December the small model runs on Cerebras too, after a second full night was cut short (<a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/decisions/0034-nightly-evaluation.md">ADR-0034</a> and its amendments, <a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/eval/nightly.md">report</a>).</p>
+    <p class="night-lede">From 12 to 25 November a scheduled job evaluated the copilot every night: a fixed slice of 32 FinanceBench dev questions (all 100 on Sundays), the 138 routing and 28 SQL dev questions, on Cerebras, within a hard cap of $0.40 a night ($1.20 on Sundays). From Phase 10's close to 20 December it ran once a week, all 100 questions every Sunday, and since 21 December it runs by hand only (<a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/decisions/0039-maintenance-mode.md">ADR-0039</a>). The first night, run by hand on 11 November to size the job, answered 40. Each point is one night with its 95% interval; a hollow point is a night cut short before it finished. Until 29 November the faithful panel counted the doc and hybrid routes' answers only, about 0.01 to 0.02 low; from 6 December it also counts the answers the data agent hands on to the doc agent. Each complete full night becomes the baseline for the nights after it (the first was 22 November): a night is tested against it question by question, and a significant drop fails the run and opens an issue. Since 6 December the small model runs on Cerebras too, after a second full night was cut short (<a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/decisions/0034-nightly-evaluation.md">ADR-0034</a> and its amendments, <a href="https://github.com/VinayakMokashi/filings-research-copilot/blob/main/docs/eval/nightly.md">report</a>).</p>
     <div class="night-stats" id="night-stats"></div>
     <div class="multiples" id="night-panels"></div>
     <details>
@@ -517,7 +517,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
   </div>
   <div class="night" id="online">
     <h3>On the live service</h3>
-    <p class="night-lede">Phase 9 also measures the deployed copilot itself. A daily canary asks the live API ten of the project's own questions, so the service is checked end to end every day, and a judge scores each answer for an answer bandit that learns online. No reader asked, rated or searched during the phase, so these numbers come from the project's own questions and a model's judgement, not from readers.</p>
+    <p class="night-lede">Phase 9 also measures the deployed copilot itself. A canary asks the live API ten of the project's own questions, every day until 21 December and every Monday since, so the service is checked end to end; until then a judge scored each answer for an answer bandit that learned online. No reader asked, rated or searched during the phase, so these numbers come from the project's own questions and a model's judgement, not from readers.</p>
     <div class="night-stats">
       <div><b>0.93</b>the bandit's policy, judged faithful</div>
       <div><b>0.85</b>its randomized fixed arm</div>
@@ -528,8 +528,8 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
       <table>
         <thead><tr><th>Piece</th><th>What it does</th><th>What it found by 23 November</th></tr></thead>
         <tbody>
-          <tr><td class="metric">Daily canary</td><td>Asks the live API ten of the routing set's doc questions a day, in turn, from three scheduled slots, and keeps metrics only</td><td>8 days from 15 November: 118 of 130 questions answered and judged. On its first day it found a fault no offline run could: a provider's malformed reply failed a whole answer on the live API, fixed the same day</td></tr>
-          <tr><td class="metric">Answer bandit</td><td>A coin flip sends each paid answer to the fixed model or to ε-greedy over three settings, within $0.25 a day</td><td>Policy 0.93 (0.86 to 0.98), fixed arm 0.85 (0.76 to 0.94), p = 0.25, so the rule set beforehand keeps it on. It chose Qwen, also the judge's model, and with cost counted as the offline replay did, the fixed arm would win</td></tr>
+          <tr><td class="metric">Canary</td><td>Asks the live API ten of the routing set's doc questions, in turn, from three scheduled slots, every day until 21 December and every Monday since, and keeps metrics only</td><td>8 days from 15 November: 118 of 130 questions answered and judged. On its first day it found a fault no offline run could: a provider's malformed reply failed a whole answer on the live API, fixed the same day</td></tr>
+          <tr><td class="metric">Answer bandit</td><td>A coin flip sends each paid answer to the fixed model or to ε-greedy over three settings, within $0.25 a day</td><td>Policy 0.93 (0.86 to 0.98), fixed arm 0.85 (0.76 to 0.94), p = 0.25, so the rule set beforehand keeps it on. It chose Qwen, also the judge's model, and with cost counted as the offline replay did, the fixed arm would win. Over the four weeks after, 0.93 against 0.83 (p = 0.012, on repeating questions); off since 21 December</td></tr>
           <tr><td class="metric">Drift checks</td><td>Retrieval similarity and refusals from the nightly runs, and the live API's latency from the canary, each window tested question by question</td><td>No drift in the first comparisons</td></tr>
           <tr><td class="metric">Preference pairs</td><td>A rating keeps the answer it rates; "Try another answer" writes a second with another arm, and the reader's pick makes a pair in TRL's format</td><td>None from readers yet; 37 from the validator's revisions, judged by a model and kept local</td></tr>
           <tr><td class="metric">Search page</td><td>Interleaves dense and hybrid search by team draft and credits each click to its ranking, keeping no query</td><td>No readers' searches yet</td></tr>
@@ -739,7 +739,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline}
 
 <footer class="sheet foot">
   <p>Built by Vinayak Mokashi · <a href="https://github.com/VinayakMokashi/filings-research-copilot">Source on GitHub</a> · The data agent builds on <a href="https://github.com/VinayakMokashi/text2sql-analyst">text2sql-analyst</a>, an earlier project</p>
-  <p>Updated 7 December 2026</p>
+  <p>Updated 21 December 2026</p>
 </footer>
 
 <script>
