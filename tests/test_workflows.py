@@ -669,7 +669,8 @@ def test_the_keepalive_keeps_every_scheduled_workflow_on() -> None:
     scheduled = {name for name in NAMES if "schedule" in triggers(name)}
 
     assert set(keepalive()["env"]["SCHEDULED"].split()) == scheduled
-    assert {"canary.yml", "keepalive.yml", "nightly.yml"} <= scheduled
+    assert {"canary.yml", "keepalive.yml"} <= scheduled
+    assert "nightly.yml" not in scheduled  # run by hand only since 21 December 2026
 
 
 def test_the_keepalive_may_only_enable_workflows() -> None:

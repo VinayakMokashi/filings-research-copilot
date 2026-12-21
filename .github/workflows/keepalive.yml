@@ -1,9 +1,9 @@
 # Keeps the scheduled workflows on. GitHub turns off a public repository's scheduled
 # workflows after 60 days without activity in it, and it doesn't say whether the weekly
-# run's and the canary's own pushes to eval-history count. Enabling a workflow through the
-# API starts the 60 days again, so twice a month this job enables each scheduled workflow
-# again, itself included: those that are on, and those GitHub turned off for inactivity. A
-# workflow turned off by hand, such as the canary when the bandit's cap goes to 0, stays off.
+# canary's own pushes to eval-history count. Enabling a workflow through the API starts
+# the 60 days again, so twice a month this job enables each scheduled workflow again,
+# itself included: those that are on, and those GitHub turned off for inactivity. A
+# workflow turned off by hand stays off. The evaluation runs by hand only (ADR-0039).
 name: Keep the schedules on
 
 on:
@@ -27,7 +27,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           # Every workflow with a schedule (tests/test_workflows.py checks the list)
-          SCHEDULED: canary.yml keepalive.yml nightly.yml
+          SCHEDULED: canary.yml keepalive.yml
         run: |
           for file in $SCHEDULED; do
             state=$(gh api "repos/$REPOSITORY/actions/workflows/$file" --jq .state)

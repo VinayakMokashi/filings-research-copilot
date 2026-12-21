@@ -1,15 +1,15 @@
-# The scheduled evaluation (ADR-0034). Every Sunday at 02:00 IST the copilot answers all of
-# FinanceBench's dev questions, the LLM router the routing set and the data agent the SQL
-# set, on Cerebras in Phase 7's setup and within a hard cap. Until Phase 10's close it ran
-# every night, on a fixed slice of the dev questions except on Sundays; a run by hand can
-# still ask for a slice. Metrics alone go to the eval-history branch; a regression against the last
-# full run opens an issue and fails the run. FinanceBench's text never leaves the runner:
-# the steps' own output stays in local logs, and nothing is uploaded as an artifact.
+# The evaluation (ADR-0034), run by hand only since 21 December 2026 (ADR-0039). The copilot
+# answers all of FinanceBench's dev questions, the LLM router the routing set and the data
+# agent the SQL set, on Cerebras in Phase 7's setup and within a hard cap; a run may ask for
+# a slice of the dev questions instead. Until Phase 10's close it ran every night, and then
+# every Sunday at 02:00 IST until 20 December. Metrics alone go to the eval-history branch;
+# a regression against the last full run opens an issue and fails the run. FinanceBench's
+# text never leaves the runner: steps' output stays in local logs, and nothing is uploaded.
 name: Nightly evaluation
 
 on:
-  schedule:
-    - cron: "30 20 * * 6" # Saturday 20:30 UTC: 02:00 IST on Sundays
+  # No schedule since 21 December 2026 (ADR-0039). It was Saturday 20:30 UTC, 02:00 IST on
+  # Sundays; the last scheduled run was 20 December's. Start a run from the Actions tab.
   workflow_dispatch:
     inputs:
       set:
