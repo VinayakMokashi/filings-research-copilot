@@ -1,9 +1,9 @@
 """Ask the live API the day's canary questions (step 9.3, ADR-0036).
 
-Run by `.github/workflows/canary.yml` once a day, with an ID token for the private API in
-`CANARY_ID_TOKEN`. Writes <out>/canary.json (the day's rows and summary) and
-<out>/history.json (the summary, a line for `canary/history.jsonl`). Exits with 2 when a
-request failed, so the run fails and an issue opens.
+Run by `.github/workflows/canary.yml` each Monday (each day until 21 December 2026), with
+an ID token for the private API in `CANARY_ID_TOKEN`. Writes <out>/canary.json (the day's
+rows and summary) and <out>/history.json (the summary, a line for `canary/history.jsonl`).
+Exits with 2 when a request failed, so the run fails and an issue opens.
 
 Usage:
   CANARY_ID_TOKEN=... uv run poe canary --api-url https://api-....run.app --out dist/canary
