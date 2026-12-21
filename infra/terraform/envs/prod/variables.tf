@@ -25,7 +25,7 @@ variable "paid_daily_usd" {
 variable "bandit_daily_usd" {
   description = "The most the API's answer bandit may spend in a day on Cerebras, its arms' calls and its judge's together (ADR-0036); 0 turns it off. Above 0, the Cerebras key's secret must have a version."
   type        = number
-  default     = 0.25
+  default     = 0 # off since 21 December 2026 (ADR-0039); 0.25 from 14 November
 }
 
 variable "sql_tier" {
