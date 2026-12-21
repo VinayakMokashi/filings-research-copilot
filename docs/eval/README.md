@@ -22,7 +22,7 @@
 | [The nightly evaluation](nightly.md) | 9 | What one night of the nightly evaluation costs, step by step, and how many FinanceBench questions a night can answer within its cap; the first nights, the first full night, cut short by a free quota, and the first complete one, the baseline; the first verdict |
 | [The interleaved search page](interleaving.md) | 9 | The Search page's live check: team draft between dense and hybrid search, a click credited once, nothing of the query kept; no readers' searches by the Phase 9 close |
 | [Drift checks](drift.md) | 9 | Whether retrieval similarity, refusals and the live API's latency moved: the first look, and the first comparisons with the default windows, which found no drift |
-| [The answer bandit online](bandit-online.md) | 9 | Whether the online bandit's policy earns at least the reward of its randomized fixed arm, over a week of the daily canary's judged answers |
+| [The answer bandit online](bandit-online.md) | 9 | Whether the online bandit's policy earns at least the reward of its randomized fixed arm, over a week of the daily canary's judged answers, and over the four weeks after |
 | [FinanceBench's held-out test split](financebench-test.md) | 10 | How the final copilot and the doc agent alone answer the 50 held-out test questions, from 12 companies never used in tuning, opened once |
 
 One report per experiment, with these sections:

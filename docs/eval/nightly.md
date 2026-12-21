@@ -193,3 +193,27 @@ The new baseline's answers step spent $0.546 of its $0.60 share, so answers that
 - **Why a step failed.** A failed step's record now keeps the model its failing call was made to and the class of the provider's error (`model`, `error_type`), never the message, so a night cut short like the scheduled one of 6 December says which call kept failing and how ([runbook](../runbooks/nightly-eval.md)).
 - **An unreadable check** lets the answer go on unchecked, as in the API, instead of stopping the run at the same question on every attempt, and the night counts such answers (`unchecked`) ([ADR-0019's amendment](../decisions/0019-validator-loop.md#amendment-7-december-2026-an-unreadable-check-no-longer-stops-an-evaluation)). A spent quota or a failed call still stops it.
 - **The baseline stays** the run of 6 December, in which every cited answer was checked. The week's full run of 13 December is the first with these changes and the first tested on correct.
+
+## The last weekly runs: 13 and 20 December
+
+Both runs were complete, and neither found a regression or drift. The run of 13 December was the first with the shares of 7 December and the first tested on correct, against the run of 6 December. It then became the baseline for 20 December's.
+
+| | 13 December | 20 December |
+|---|---|---|
+| Started (UTC) | 08:49, about 12 hours late | 23:16 on 19 December, about 3 hours late |
+| Correct | 0.66 (0.57 to 0.75): +0.03 on 6 December's 0.63 (−0.01 to +0.07), p = 0.38, 1.00 after Holm | 0.66 (0.57 to 0.75): 0.00 on 13 December's (−0.05 to +0.05) |
+| Answered | 0.93: +0.01 | 0.91: −0.02 (−0.05 to 0.00), p = 0.51 |
+| Faithful | 0.81, of 57 checked answers | 0.91, of 55 |
+| Routing, SQL | 1.00, 1.00 | 1.00, 1.00 |
+| Unchecked answers, judge errors | 0, 0 | 0, 0 |
+| Spent | $0.833 of $1.20 | $0.813 of $1.20 |
+| Each step's own cost: answers, judge, faithfulness, routing, SQL | $0.548, $0.068, $0.090, $0.058, $0.070 | $0.534, $0.067, $0.085, $0.059, $0.069 |
+| Answer time, median and 95th percentile | 29.1 s and 69.8 s | 30.2 s and 69.6 s |
+
+- **The new shares held.** The answers step spent $0.548 and $0.534 of its $0.66, and no step came near its cap or needed a rerun.
+- **Faithful moved from 0.81 to 0.91** on about 56 checked answers a week. It isn't one of a run's tests, and samples that small swing by that much.
+- **Drift:** retrieval similarity rose by about 0.009 in both weeks and refusals fell by about 0.06, neither significant after Holm's correction.
+
+## The schedule ends: 21 December
+
+On 21 December the owner ended the schedule ([ADR-0039](../decisions/0039-maintenance-mode.md)). The build's result is fixed, the last two runs repeated the same numbers, and the prepaid credit they spend from needed a top-up. The run of 20 December is the last scheduled one and the baseline for a run by hand, which keeps the same caps and tests ([runbook](../runbooks/nightly-eval.md)). Six Sundays of full runs, 15 November to 20 December, are on `eval-history`, and the project page's chart ends there.
