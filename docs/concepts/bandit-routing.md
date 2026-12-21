@@ -44,7 +44,7 @@ The answer call is most of a question's cost, and the strong model writes every 
 | `copilot.answer.bandit` (`Choice`, `OnlineChooser`, `ArmStats`, `other_arm`) | Online: the coin flip, ε-greedy over the shared statistics, the cap, a second answer's other arm |
 | `copilot.api.bandit.OnlineBandit` | The log of each answer an arm wrote, the judge on a sample, rewards from the judge and from thumbs |
 | `copilot.api.firestore` (`FirestoreArmStats`, `FirestoreBanditLog`, `FirestoreSpend`) | `bandit/answer-arms`, `bandit-answers/<request id>`, `quotas/<day>.bandit_usd` |
-| `copilot.eval.canary`, `scripts/canary.py`, `.github/workflows/canary.yml` | The daily canary |
+| `copilot.eval.canary`, `scripts/canary.py`, `.github/workflows/canary.yml` | The canary: daily until 21 December 2026, weekly since |
 | `copilot.eval.bandit_online`, `scripts/bandit_report.py` | The online comparison, by kind of reward, and ADR-0036's decision |
 
 ## How we measured it
@@ -68,6 +68,8 @@ Both learners earn less than the best fixed arm at every λ, so the copilot kept
 | Control (`strong`) | 62 | 0.855 | 0.758 to 0.935 |
 
 The difference, +0.075 (−0.039 to +0.188, p = 0.25), can't be told from none, so the rule decided: the bandit stays on. Counting cost changes the order. At ADR-0029's λ = 100 the control wins, −0.210 (−0.386 to −0.036, p = 0.02), because the policy settled on Qwen, the dearer model on Cerebras, and its answers cost about half as much again.
+
+A later window of the same report, 23 November to 20 December, told the two apart: the policy, the fast arm 139 times of 142, scored 0.93 against the control's 0.83, +0.10 (+0.03 to +0.18, p = 0.012), at $0.0076 an answer against $0.0058. The canary's 30 questions repeat and the judge shares the fast arm's family, so the interval is likely too narrow ([report](../eval/bandit-online.md#four-weeks-after-23-november-to-20-december)). The bandit has been off since 21 December 2026 ([ADR-0039](../decisions/0039-maintenance-mode.md)).
 
 **The canary's spend:** the trial of two on 15 November cost $0.0103, about $0.002 for each answer call and $0.003 for each judge's call, since the judge reads every cited source on Cerebras's dearer Qwen. In the week, a day of ten cost the bandit $0.05 to $0.07 and a day of twenty $0.11 to $0.13.
 
