@@ -185,7 +185,7 @@ jobs:
           credential="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
           echo "::add-mask::$credential"
           auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $credential")
-          # The daily canary pushes to the same branch, other files: rebase on it.
+          # The weekly canary pushes to the same branch, other files: rebase on it.
           for attempt in 1 2 3; do
             git "${auth[@]}" push -q origin "HEAD:$HISTORY_BRANCH" && exit 0
             git "${auth[@]}" pull -q --rebase origin "$HISTORY_BRANCH"

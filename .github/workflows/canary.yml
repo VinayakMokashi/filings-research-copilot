@@ -189,7 +189,7 @@ jobs:
                  "", "The day'\''s metrics: `canary/runs/\(.date).json` on the eval-history branch."' \
                  "$RUNNER_TEMP/canary/canary.json")"
           gh label create canary-failure --color B60205 \
-            --description "The daily canary's requests to the live API failed" 2>/dev/null || true
+            --description "The canary's requests to the live API failed" 2>/dev/null || true
           open="$(gh issue list --label canary-failure --state open --json number --jq '.[0].number')"
           if [ -n "$open" ]; then
             gh issue comment "$open" --body "$body"
