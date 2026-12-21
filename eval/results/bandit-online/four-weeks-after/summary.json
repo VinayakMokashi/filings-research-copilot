@@ -1,0 +1,93 @@
+{
+  "since": "2026-11-23T00:00:00+00:00",
+  "until": "2026-12-21T00:00:00+00:00",
+  "answers": {
+    "policy": 142,
+    "control": 147
+  },
+  "canary_answers": {
+    "policy": 139,
+    "control": 143
+  },
+  "retries": 2,
+  "arms": {
+    "policy": {
+      "fast": 139,
+      "strong-low": 3
+    },
+    "control": {
+      "strong": 147
+    }
+  },
+  "cost_per_answer_usd": {
+    "policy": 0.007589,
+    "control": 0.005806
+  },
+  "comparisons": {
+    "canary judge": {
+      "policy": {
+        "mean": 0.9280575539568345,
+        "low": 0.8848920863309353,
+        "high": 0.9712230215827338,
+        "n": 139
+      },
+      "control": {
+        "mean": 0.8251748251748252,
+        "low": 0.7622377622377622,
+        "high": 0.8881118881118881,
+        "n": 143
+      },
+      "difference": {
+        "mean": 0.10288272878200933,
+        "low": 0.031141520350153384,
+        "high": 0.18020828092770547,
+        "p": 0.012198780121987801
+      }
+    },
+    "visitor judge": {
+      "policy": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "n": 1
+      },
+      "control": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "n": 1
+      },
+      "difference": {
+        "mean": -1.0,
+        "low": -1.0,
+        "high": -1.0,
+        "p": 1.0
+      }
+    },
+    "visitor thumbs": {
+      "policy": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "n": 1
+      },
+      "control": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "n": 1
+      },
+      "difference": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "p": 1.0
+      }
+    }
+  },
+  "decision": {
+    "rule": "Keep the bandit on only if the policy's mean reward on the canary's judged answers is at least the control's (ADR-0036).",
+    "keep": true,
+    "told_apart": true
+  }
+}
